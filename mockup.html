@@ -358,15 +358,16 @@ kbd {
 }
 .trophies-head .eyebrow { display: block; margin-top: 3px; }
 .trophy-grid {
-  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px 28px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px 28px;
   margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft);
 }
-.trophy { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 250px; }
-.trophy-art { display: grid; grid-template-columns: repeat(var(--cols), var(--cell, 8px)); gap: 2px; }
-.trophy-art .px { width: var(--cell, 8px); height: var(--cell, 8px); border-radius: 2px; background: var(--c, var(--accent)); }
+.trophy-stage { height: 280px; display: flex; align-items: flex-end; justify-content: flex-start; }
+.trophy { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: none; }
+.trophy-art { display: grid; grid-template-columns: repeat(var(--cols), var(--cell, 8px)); gap: var(--gap, 2px); }
+.trophy-art .px { width: var(--cell, 8px); height: var(--cell, 8px); border-radius: var(--rad, 2px); background: var(--c, var(--accent)); }
 .trophy-art .px.is-empty {
-  background: color-mix(in srgb, var(--c, var(--line)) 55%, var(--panel));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--line)) 85%, var(--panel));
+  background: color-mix(in srgb, var(--c, var(--line)) 78%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--line)) 95%, var(--panel));
 }
 .trophy-art .px.is-void { visibility: hidden; }
 .trophy-meta strong { display: block; font-family: var(--serif); font-weight: 400; font-size: 17px; }
@@ -836,31 +837,55 @@ footer {
       '......CCCSSSSSSCCC......',
       '.........CCCCCC.........',
     ] },
-    { id: 'dog', name: 'Dog', map: { C: 'cocoa', O: 'ochre', S: 'sand', M: 'smoke', K: 'ink', B: 'bone', R: 'brick', P: 'rose' }, art: [
-      '............CCCCCC............',
-      '...........COOOOOC............',
-      '.........CCOOOOOOOC...........',
-      '.........COOROOOOOOC..........',
-      '........CORROOOOOOOOC.........',
-      '........CRROOOOOOOOOOCCC......',
-      '.......CORROOOOOOOOOOOOC......',
-      '.......COROSSOOOOOOOOOORCC....',
-      '......CSOOSSCSSSOOOOOOOOROCC..',
-      '......CSOOSSSSSSSOOOOOOOOOOOC.',
-      '......COOOSMKKKKCOOOOOOOOOOOOC',
-      '......COSOCKKKKMSSSOOSOCCOOOOC',
-      '......COOOCCMMSSSSSSSSSOOCOOOC',
-      '....CCOOOOOSSSSSSSSBBSSSSSSSOC',
-      '...CCCSSOOOSSSOOSSSBBBSSSSSSOC',
-      '.CCMMMSSSSOSSSSSSSSSSSBBSSSSOC',
-      'CKPPPMSSSSSSSBBBBBSSSSSSSSSSSC',
-      '.CRRPMMMSSCSSBBBBMMMSSSSSSSSOC',
-      '.CRRRMMMMSSBBBBBMMMMMSSSCSSSOC',
-      '.CRRRKMMMMBBBBBBBMMMMCCCSSSSCC',
-      '.CCKCCKKMMMMMMMBBMMCCCCSSSSC..',
-      '..CKKKKKKKKKKKKMMMMSMSSSSSC...',
-      '...CKKKKKKKKKKCCCCMSSSSSCC....',
-      '...CCCCCCCCCCC....CCCCCC......',
+    { id: 'dog', name: 'Dog', map: { C: 'cocoa', B: 'bone', M: 'smoke', K: 'ink' }, art: [
+      '................................................................',
+      '................................................................',
+      '................................................................',
+      '......................CCCCCCCCCCCCCCCCC.........................',
+      '................CCCCCCBBMMMBMMMMMMMMMMMCC.......................',
+      '...............CMMMBBBBMBBBBMMMMMMMMMMMMMC......................',
+      '..............CMMMBBBBBBBBBMMMMMMMMMMMMMMMC.....................',
+      '.............CMMMBBBBBBBBBBBBMMBBBMMMBMMMMMC....................',
+      '.............CMMBBBBBBBBBBBBBBBBBBBBBBMMMMMMC...................',
+      '............CMMMBBBBBBBBBBBBBBBBBBBBBBMMMMMMC...................',
+      '............CMMBBBBBBBBBBBBBBBBBBBBBBBBMMMMMMC..................',
+      '...........CMMMBMBBBBBBBBBBBBBBBBBBBBBBBMMMMMC..................',
+      '...........CMMMBBBBBBBBBBBBBBBBBBBBBBBBBMMMMMMC.................',
+      '...........CMMBBBBBBBBBBBBBBBBBBMMMMMMMMMMMMMMMC................',
+      '...........CMMMMMMBBBBBBBBBBBBBMMCKKKMMMMMMMMMMMC...............',
+      '............CMCKCMMMBBBBBBBBBBMCKKKKKKMMMMMMMMCMMC..............',
+      '............CCKKKKCMBBBBBBBBBMMKKKKKKKKMMMMMMMCMMMCC............',
+      '.............CKKKKKMBBBBBBBBBBMCKKKKKKKCMMMMCCCCCMMMC...........',
+      '.............CKKKKMBBBBBBBBBBBBMCKKKKKKKMMMMMCCCCCMMMC..........',
+      '.............CKKKMBBBBBBBBBBBBBBMKKKKKCCMMMMMCCCCCMMMMC.........',
+      '.............CKKKMBBBBMMMBBBBBBBMCMMMMMMMMMMMCKKCCMMMMMC........',
+      '............CMCMMBBBMMMMMMBBBBBBBMMBBBMMMMMMMMCKCCMMMMMCC.......',
+      '............CMMMMBBMMMMMMBBBBBBBBMMBBBMMMMMMMMMCCCMMMMMCCC......',
+      '............CMMMMBMMMMMMMBBBBBBBBBMBBBBBMMMMMMMCCCMMMMMCCCC.....',
+      '............CMMMBMMMMMMMMMMBBBBBBBBMBBBBMMMMMMMMCCMMMMMMCCC.....',
+      '...........CMMMMBMMMMMMMMMMBBBBBBBBBBBBBMMMMMMMMCMMMMMMMMCCC....',
+      '..........CMMMMMMMMMMMMCCMMBBBBBBBBBBBBBMMMMMMMMCMMMMMMMMMCC....',
+      '..........CCMMMMMMMCKKKKKCMBBBBBBBBBBBBBMMMMMMMMCMMMMMMMMMCCC...',
+      '..........CCMMMMMMKKKKKKKKKMMBBBBBBBBBBBMMMMMMMMCMMCMMMMMMMCC...',
+      '..........CCMMMMMKKKKCCCKKKKMBBBBBBBBBBMMMMMMMMMCMMMMMMMMMMCCC..',
+      '.........CMCMMMMKKCMMCCKKKKKMMMBBBBBBBBMMMMMMMMMCMMMMMMMMBMMCKCC',
+      '.........CMCMMBCKKCMMCCKKKKKKMMBBBMBBBBMMMMMMMMCMMMMMCMMMMMMCKKC',
+      '........CCCCMMMKKKKKKKKKKKKKKKMMBBMMBBMMMMMMMMMCMMMMMCMMMMMMCKKC',
+      '........CCCCMMMKKKKKKKKKKKKKKKMMBBMMBBMMMMMMMMMCMMMMMCMMMMMMCKKC',
+      '........CCKCCMMKKKKKKKKKKKKKKKMMBBMMMMMMMMMMMMCCMMMMMMCMMMMMCKKC',
+      '........CCKCCMMKKKKKKKKKKKKKKKMMBBMMMMMMMMMMMMCCMMMMMCCMMMMMCKKC',
+      '........CCKCCMMKKKKKKKKKKKKKKCMMBBMMMMMMMMMMMMMCMMMMMMCMMMMMCKKC',
+      '.........CKKCMMMKKKKKKKKKKKKKMMMBBMMMMMMMMMMMMMMMMMCCMCMMMMMCKKC',
+      '.........CKKCMMMMKKKKKKKKKKKKCMMBBMMMMMMMCMMMMCMMMMCMCCMMMMMCKKC',
+      '.........CKKKCMMMCKKKKKKKKKKKMMMBBMMMMMMMMMMCCMMMMMCCCCMMMMMKKKC',
+      '.........CKKKCMMMKKKKKKKKKKKKMMMMMMMMMMMCMMMCCMMMMMCCCKCMMMCKKKC',
+      '........CKKKKCMMMKKKKKKKKKKKKMMMMMMMMMMCMMMMCCMMCMMCCCKKMMCKKCCC',
+      '........CKKKKCMMMKKKKKKKKKKKCMMMMMMMMMMCMMMCCCCCCMCMCKKKCMCKCCCC',
+      '.......CKKKKKKMMMCKKKKKKKKKKKMMMMMMMMMCCMMMCCCCCCCCMCCKKKCKKCCCC',
+      '......CKKKKKKKCMMMKKKKKKKKKKMMMMMMMMMMCMMMMCCCCCCCCCCCCKKKKKCCCC',
+      '.....CKKKKKKKKKMMCKKKKKCKKKKMMMMMMMMMMMMMMMCCCCCCCCCCCCCCKKKCCCC',
+      '.....CKKKKKKKKKCCCKKKMMMMMKKCCMMMMMMMCMMMMCCCCCCCCCCCMCCCCCCCCCC',
+      '.....CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC',
     ] },
   ];
   const lifetimeCubes = () => S.sessions.filter((s) => !s.partial).length;
@@ -1308,9 +1333,15 @@ footer {
         return `<span class="need${h >= n ? ' is-met' : ''}"><i style="--c:${pal.color}"></i>${pal.name} ${Math.min(h, n)}/${n}</span>`;
       }).join('');
       const short = ids.filter((id) => (have[id] || 0) < need[id]).length;
-      const cell = Math.max(5, Math.min(27, Math.floor(110 / t.art.length)));   // same height for every trophy
+      // fit the tallest drawing in a 300 px stage, gap scaled with the cell
+      // scale to the 300 px stage: cell and gap in fractions so every drawing fits
+      // fit inside a 330 x 280 px stage: cell and gap in fractions so every drawing fits
+      const byW = 330 / (t.art[0].length + (t.art[0].length - 1) / 8);
+      const byH = 280 / (t.art.length + (t.art.length - 1) / 8);
+      const cell = Math.min(27, Math.floor(Math.min(byW, byH) * 100) / 100);
+      const gap = Math.max(0.3, Math.round(cell / 14 * 100) / 100), rad = cell >= 6 ? 2 : 0;
       return `<article class="trophy${unlocked ? ' is-unlocked' : ' is-locked'}">
-        <div class="trophy-art" style="--cols:${t.art[0].length};--cell:${cell}px">${cells}</div>
+        <div class="trophy-stage"><div class="trophy-art" style="--cols:${t.art[0].length};--cell:${cell}px;--gap:${gap}px;--rad:${rad}px">${cells}</div></div>
         <div class="trophy-meta">
           <strong>${t.name}</strong>
           <span class="eyebrow">${unlocked ? 'unlocked' : short + ' colour' + (short > 1 ? 's' : '') + ' short'}</span>
@@ -1463,11 +1494,12 @@ footer {
         const x = x0 + c * cell, y = y0 + r * cell;
         if (used[pid] <= (have[pid] || 0)) {
           ctx.fillStyle = palColor(pid);
-          ctx.fillRect(x, y, cell - 1, cell - 1);
+          ctx.fillRect(x, y, Math.max(1, cell - 1), Math.max(1, cell - 1));
         } else {
           ctx.strokeStyle = colorOff;
           ctx.lineWidth = 1.5;
-          ctx.strokeRect(x + 0.75, y + 0.75, cell - 2.5, cell - 2.5);
+          const sw = Math.max(1, cell - 2.5);
+          ctx.strokeRect(x + Math.max(0, (cell - sw) / 2), y + Math.max(0, (cell - sw) / 2), sw, sw);
         }
       });
     });
@@ -1502,7 +1534,7 @@ footer {
     TROPHIES.forEach((t) => {
       const need = trophyNeeds(t);
       const unlocked = Object.entries(need).every(([id, n]) => (have[id] || 0) >= n);
-      const cell = Math.max(5, Math.min(16, Math.floor(84 / t.art.length)));
+      const cell = Math.max(2, Math.min(16, Math.floor(110 / t.art.length)));
       const top = baseline - t.art.length * cell;
       drawArtProgress(ctx, t.art, x, top, cell, t.map, have, '#c9c0ae');
       ctx.fillStyle = unlocked ? '#231f19' : '#786f62';
