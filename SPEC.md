@@ -1,0 +1,213 @@
+# Focus timer — V1 spec
+
+- Working title: **cadence** (name open — see D-01)
+- Status: draft for review · 2026-12-26
+- Owner: Fred
+- Mockup: `mockup.html` (same folder, standalone, opens in a browser)
+- Format: installable PWA (V1) → optional Tauri shell (V2)
+
+## 1. What it is
+
+A free, open-source, local-first focus timer built around the Pomodoro rhythm:
+one task at a time, configurable focus/break cycles, a soft overflow when you are
+in the flow, a small task list with pomodoro estimates, and simple local stats.
+No account, no server, no ads, no telemetry.
+
+## 2. Decisions
+
+| id | question | state | answer |
+|----|----------|-------|--------|
+| D-01 | Product name | **open** | shortlist: Cadence, Sillage, Ember — check availability first; "Pomodoro" is a registered trademark, keep it out of the name |
+| D-02 | Delivery format | answered | installable PWA for V1; Tauri shell later only if demand is confirmed |
+| D-03 | V1 scope | answered | timer + tasks + stats; no app/site blocking, no sync |
+| D-04 | Licence | answered | MIT |
+| D-05 | Data model | answered | local-first: IndexedDB only, no account, no backend, full export |
+| D-06 | Front-end stack | **open** | proposal: vanilla TypeScript + Vite, no UI framework, no runtime dependency |
+| D-07 | UI language | **open** | proposal: English UI first, French strings ready, no i18n framework in V1 |
+| D-08 | Repository | **open** | proposal: GitHub, `happytodev/<name>`, public from the first commit |
+| D-09 | Projects | answered | a task belongs to one project or none; each project has a colour; tasks without a project use the default colour |
+| D-10 | Cubes | answered | one cube per completed focus session, coloured by its project; overflow is counted and drawn as cubes in the same colour, paler |
+| D-11 | Cube layout | answered | by default cubes pile up loosely at the bottom of the day card; "Arrange" sorts them in completion order into GitHub-style rows |
+| D-12 | Overflow accounting | answered | overflow minutes belong to the session that reached zero, count in the day's minutes, appear in stats/export and as pale cubes |
+| D-13 | Overflow toggle | answered | "Overflow after focus (flow mode)" can be switched off in settings; off = a finished focus session goes straight to the break and the clock through the tray of cubes |
+| D-14 | Projects management | answered | projects live in Settings: add (name + palette colour), rename, recolour, delete; a deleted project's tasks fall back to "No project" |
+| D-15 | Break end | answered | a break ending always goes straight to focus (auto-start if enabled) — overflow never applies to a break |
+| D-16 | Cube hover | answered | hovering a cube shows its real time: the focus duration (25 min by default) for a pomodoro cube, the actual minutes for an overflow cube, plus the task name |
+| D-17 | Cube pile | answered | cubes are simulated (gravity, collisions, small rotations) and land anywhere in the drop tray; the tray is ~420 px wide on desktop so a day's cubes pile up instead of lining the floor |
+| D-18 | Trophies | answered | a trophy is a pixel drawing whose pixel count is its cube threshold (Seed 5, Cat 20, Dog 50); lifetime pomodoro cubes fill the drawing, the Hall of fame shows progress |
+| D-19 | Cadencers / scorecard | answered | a locally-generated 1200×630 scorecard (cubes, streak, trophies, #Cadencers) downloadable as PNG — no upload, no tracking; a public page comes later if demand exists |
+| D-20 | Name | answered | the product is **Cadence**, the community is its **Cadencers** |
+| D-21 | Palette | answered | 16 colours for projects (and pixel art), not 8: 8 hues + 8 tones (Ink, Smoke, Bone, Cocoa, Sand, Sage, Sky, Violet…) so drawings can be shaded; custom colours snap to the nearest palette entry |
+| D-22 | Trophy unlock | answered | a trophy unlocks only when **every colour** of its drawing has enough cubes: for each colour, the lifetime count of pomodoro cubes of that colour ≥ the number of pixels of that colour (e.g. 4 Ink + 2 Brick) |
+| D-23 | Repository | answered | public repo `github.com/happytodev/cadence` (created 2026-12-26), MIT, topics focus-timer/pomodoro/pwa/local-first |
+
+## 3. Goals (V1)
+
+- Start a focus session in one action; keyboard-first on desktop (Space, 1/2/3).
+- Never drift: the countdown is computed from timestamps, not from tick counts.
+- Respect flow: when the timer hits zero the session is saved and an overflow
+  phase keeps counting until the user decides to break or stop.
+- Save partial sessions (a 12-minute focus is 12 minutes of focus).
+- One task at a time, with a pomodoro estimate per task and an estimated finish
+  time for the day.
+- Day/week stats that fit on one screen and stay honest: no gamification, no
+  fake numbers.
+- Works offline, reloads cleanly, exports everything (JSON, CSV).
+
+## 4. Non-goals (V1)
+
+- App / website blocking (platform-specific, V2 at the earliest, inside a Tauri shell).
+- Multi-device sync, accounts, teams, cloud.
+- Mobile push reminders (iOS needs a push server for alarms when the screen is off).
+- Store distribution, mobile app stores.
+
+## 5. Entities (IndexedDB)
+
+### Colour palette (16, fixed)
+
+teal `#2f7d6b` · ochre `#c08a2e` · plum `#8a5a8f` · blue `#3f6fa8` ·
+brick `#b5523f` · olive `#5f8a3a` · rose `#a35d7a` · smoke `#8b8578` (default) ·
+steel `#3e92be` · cocoa `#77552e` · sand `#cfaa7f` · ink `#302f2d` ·
+bone `#e4ddcd` · sage `#9cc598` · sky `#7eb0db` · violet `#513ab9`
+
+Measured with CIEDE2000: closest pair = plum/rose at 10.6 (was already in the
+original 8); all other pairs ≥ 11.4. Light and dark themes both handled (a thin
+inset rim keeps Ink/Bone cubes readable).
+
+```
+Project { id, name, color, isDefault? }             // colour from the palette
+Task    { id, title, estimate (1..12 pomodoros), done, projectId|null, createdAt, order }
+Session { id, taskId|null, projectId, mode: focus|short|long, startedAt, endedAt,
+          minutes, overflowMin, partial: bool, outcome: completed|partial|abandoned }
+Prefs   { focusMin 25, shortMin 5, longMin 15, cycles 4,
+          autoStartBreak false, autoStartFocus false, soundOn true,
+          theme light|dark, accent, cubesArranged false }
+DayStat { date, minutes, sessions }   // derived from Session, cached
+```
+
+## 6. Workflows
+
+- **WF-01 Start / pause / resume** a focus session on the active task.
+- **WF-02 Session completes** — timer reaches zero → session recorded as
+  `completed`, cycle counter +1, notification + sound, enter overflow.
+- **WF-03 Overflow** — time keeps counting up (`+MM:SS`), the extra minutes are
+  added to the session; two exits: take the break, or stop.
+- **WF-04 Partial session** — stopping or switching mid-session records
+  `partial` with `focusedSeconds` (ignored under 5 seconds).
+- **WF-05 Break flow** — after N focus sessions the break is long; a completed
+  long break resets the cycle. Auto-start follows prefs.
+- **WF-06 Tasks & estimate** — add, check, pick active task, adjust estimate;
+  `finish ≈ now + Σ(estimate × focus) + breaks`.
+- **WF-07 Stats** — today's focused minutes, sessions, streak; 7-day bars.
+- **WF-08 Export** — JSON (full) and CSV (sessions).
+- **WF-09 Keyboard** — Space start/pause, 1/2/3 modes, T new task, S settings,
+  A arrange cubes, D dark/light, `?` shortcut sheet; ignored while typing.
+- **WF-10 Persistence** — survives reload and offline; all writes local.
+- **WF-11 Projects & colours** — every task carries a project (or none = default
+  colour); the active task's project colours the session it records.
+- **WF-12 Cubes** — a completed focus session drops one cube in its project colour
+  at the bottom of the day card; overflow minutes add pale cubes of the same
+  colour (one per full 25-minute block with its real duration, the remainder as
+  a partial cube); cubes fall into a tray with a simple 2-D physics settle
+  (gravity, bounce, collisions, slight rotation) and stay where they land until
+  **Arrange** sorts them by completion order into GitHub-style rows (and
+  **Scatter** puts them back).
+- **WF-13 Projects** — create, rename, recolour and delete projects from
+  Settings; the task list and the cube legend follow immediately.
+- **WF-14 Tooltip** — hovering a cube shows project, real duration and task.
+- **WF-15 Timer chain** — focus ends → overflow (if enabled) or break; a break
+  ends → focus (auto-start if enabled). No overflow ever on a break.
+- **WF-16 Trophies** — each drawing is a grid of palette colours; a trophy
+  unlocks when, for EVERY colour, the user's lifetime pomodoro cubes of that
+  colour reach the pixel count of that colour. Progress fills per colour.
+
+## 7. Acceptance criteria
+
+- **A-01** Given a 25-minute focus session started at T, when 10 minutes pass the
+  clock shows 15:00 ± 1 s, including when the tab was hidden.
+- **A-02** Given a session that reaches zero, then the session is saved with
+  outcome `completed` and the cycle dot count increases by one.
+- **A-03** Given the timer passed zero, when the user keeps working, then the
+  clock counts up from 0 and the extra minutes are added on exit.
+- **A-04** Given a session stopped after 12 minutes, then a `partial` session of
+  12 minutes is recorded and today's minutes include it.
+- **A-05** Given 4 completed focus sessions, then the next break is long; after
+  the long break the cycle is 0.
+- **A-06** Given two open tasks with estimates 2 and 1, then the finish estimate
+  equals 3 focus blocks + 2 short breaks from now.
+- **A-07** Given a reload during a running session, then tasks, prefs and
+  history are intact and the app reopens idle.
+- **A-08** Given the app is offline, then the page loads and the timer runs.
+- **A-09** Given the user clicks Export, then a JSON file containing every
+  session and task downloads, with no network call.
+- **A-10** Given focus is set to 50, then the next idle focus clock shows 50:00.
+- **A-11** Given 12 minutes of overflow after a focus session, then the day's
+  minutes include the 12, the session stores `overflowMin: 12`, and the cube
+  field shows one pale cube in the task's project colour.
+- **A-12** Given a task with no project, then its cubes use the default colour.
+- **A-13** Given 17 completed sessions today, then "Arrange" shows 17 cubes in
+  completion order, left to right, wrapping every 12 cubes; "Scatter" returns
+  them to the pile.
+- **A-14** Given the user presses `?`, then a sheet lists every shortcut; T, S,
+  A and D trigger their actions and do nothing while a text field or a select
+  has focus.
+- **A-15** Given a completed session, then its cube appears at the bottom of the
+  page with a drop animation (skipped under prefers-reduced-motion).
+- **A-16** Given a break reaches zero with auto-start focus on, then the focus
+  timer starts at once — the app never enters overflow from a break.
+- **A-17** Given overflow is disabled in settings, then a focus session that
+  reaches zero records its cube and moves to the break instead of overflowing.
+- **A-18** Given a project is added in Settings with a colour, then it appears in
+  every task's project select, in the legend and can be picked for new sessions.
+- **A-19** Given the pointer hovers a cube, then the tooltip shows the project and
+  the cube's own duration (25 min for a classic pomodoro, the real minutes for
+  an overflow cube).
+- **A-20** Given a drawing that needs 4 Ink pixels and 2 Brick pixels, then with
+  4 Ink cubes and 1 Brick cube the trophy stays locked and shows Brick 1/2.
+- **A-21** Given a project colour chosen by the user, then it snaps to one of the
+  16 palette colours, so cube counting by colour stays exact.
+
+## 8. Screens & states
+
+- One main screen: timer card (modes, clock, state line, cycle dots, controls,
+  current task + its project), tasks card (title, estimate stepper, project
+  select, check), side column (today stats + 7-day bars, settings), and a
+  full-width **Today's cubes** card (pile / arranged rows + project legend with
+  today's count per project).
+- Timer states: `idle`, `running`, `paused`, `overflow`.
+- Light (paper) and dark (warm near-black) themes, both first-class; three accent
+  options (brick, forest, violet).
+- Empty state for the task list and for a day with no cubes; no other empty
+  screen in V1.
+
+## 9. Platform constraints (the traps)
+
+- **Background throttling** — Chrome may wake a hidden tab once a minute. All
+  timing is timestamp-based; an optional ambient sound keeps the page in the
+  "playing audio" class, which is exempt from intensive throttling.
+- **Notifications** — browser Notification API when granted; on iOS web push
+  only works for an installed PWA (16.4+) and needs a push server for alarms with
+  the screen off. V1 targets desktop browsers; the limit is documented, not hidden.
+- **Install** — Chrome/Edge on macOS, Linux and Android; Safari "Add to Home
+  Screen" on iOS (opens as a web app by default since iOS 26). No store.
+- **Offline** — service worker cache, app shell only.
+
+## 10. After V1 (only if demand)
+
+- **V2 — Tauri shell** around the same front-end: tray/menu bar, global
+  shortcut, exact timing when hidden, native notifications, autostart.
+- **V2 — blocking** (apps/sites), first on desktop inside the Tauri shell.
+- **Later** — optional sync (WebDAV), never mandatory.
+
+### Ideas parked (not committed)
+
+- **Public Cadencers page / leaderboard** — opt-in only, built from user-published
+  scorecards; no accounts, no tracking before V1 ships.
+- **More trophies** — each new drawing is a new threshold; the art is data, not code.
+
+## 11. Open questions to close before coding
+
+1. D-01 name (shortlist + availability check)
+2. D-06 stack (vanilla TS + Vite, or no build step at all?)
+3. D-07 UI language (English only, or FR/EN from day one?)
+4. D-08 repository location and visibility
