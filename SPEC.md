@@ -34,7 +34,7 @@ No account, no server, no ads, no telemetry.
 | D-15 | Break end | answered | a break ending always goes straight to focus (auto-start if enabled) — overflow never applies to a break |
 | D-16 | Cube hover | answered | hovering a cube shows its real time: the focus duration (25 min by default) for a pomodoro cube, the actual minutes for an overflow cube, plus the task name |
 | D-17 | Cube pile | answered | cubes are simulated (gravity, collisions, small rotations) and land anywhere in the drop tray; the tray is ~420 px wide on desktop so a day's cubes pile up instead of lining the floor |
-| D-18 | Trophies | answered | a trophy is a pixel drawing in palette colours; larger, more realistic drawings mean more pixels and a higher threshold (Sprout 11 cubes, Cat 166, Dog 222); it unlocks only when every colour of the drawing is covered (see D-22) |
+| D-18 | Trophies | answered | a trophy is a pixel drawing in palette colours; larger, more realistic drawings mean more pixels and a higher threshold (Sprout 11 cubes, Cat 336, Dog 353 — grid 24×22 and 25×18); it unlocks only when every colour of the drawing is covered (see D-22) |
 | D-19 | Cadencers / scorecard | answered | a locally-generated 1200×630 scorecard (cubes, streak, trophies, #Cadencers) downloadable as PNG — no upload, no tracking; a public page comes later if demand exists |
 | D-20 | Name | answered | the product is **Cadence**, the community is its **Cadencers** |
 | D-21 | Palette | answered | 16 colours for projects (and pixel art), not 8: 8 hues + 8 tones (Ink, Smoke, Bone, Cocoa, Sand, Sage, Sky, Violet…) so drawings can be shaded; custom colours snap to the nearest palette entry |

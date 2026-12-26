@@ -365,8 +365,8 @@ kbd {
 .trophy-art { display: grid; grid-template-columns: repeat(var(--cols), var(--cell, 8px)); gap: 2px; }
 .trophy-art .px { width: var(--cell, 8px); height: var(--cell, 8px); border-radius: 2px; background: var(--c, var(--accent)); }
 .trophy-art .px.is-empty {
-  background: color-mix(in srgb, var(--c, var(--line)) 30%, var(--panel));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--line)) 60%, var(--muted));
+  background: color-mix(in srgb, var(--c, var(--line)) 55%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--line)) 85%, var(--panel));
 }
 .trophy-art .px.is-void { visibility: hidden; }
 .trophy-meta strong { display: block; font-family: var(--serif); font-weight: 400; font-size: 17px; }
@@ -813,36 +813,48 @@ footer {
       '...O...',
     ] },
     { id: 'cat', name: 'Cat', map: { C: 'cocoa', S: 'sand', K: 'ink', B: 'bone', P: 'rose' }, art: [
-      '..CC......CC..',
-      '.CCCC....CCCC.',
-      '.CPCC....CCPC.',
-      '.CCCCCCCCCCCC.',
-      'CCCCCCCCCCCCCC',
-      'CCSSSSSSSSSSCC',
-      'CSSSSSSSSSSSSC',
-      'CSSKKSSSSKKSSC',
-      'CSSKKSSSSKKSSC',
-      'CSSSSSSSSSSSSC',
-      'CSSSSSPPSSSSSC',
-      'CSSSBBBBBBSSSC',
-      '.CCSBBKKBBSCC.',
-      '..CCSSSSSSCC..',
+      '........................',
+      '......CC........CC......',
+      '......CC........CC......',
+      '.....CPSC......CSPC.....',
+      '.....CPPSCCCCCCSPPC.....',
+      '....CPPPSSSSSSSSPPPC....',
+      '....CSPPSSSSSSSSPPSC....',
+      '...CSSSSSSSSSSSSSSSSC...',
+      '..CSSSSSSSSSSSSSSSSSSC..',
+      '...CSSBKKSSSSSBKKSSSC...',
+      '..CSSSKKKSSSSSKKKSSSSC..',
+      '..CSSSKKKSSSSSKKKSSSSC..',
+      'KKKSSSSSSSPPPSSSSSSSSKKK',
+      '..CSSSSSSSBKBBSSSSSSSC..',
+      'KKKSSSSSBBBBBBBBSSSSSKKK',
+      '..CSSSSSBBKKKBBBSSSSSC..',
+      'KKKCSSSSBBBBBBBBSSSSCKKK',
+      '...CSSSSBBBBBBBBSSSSC...',
+      '....CSSSSBBBBBBSSSSC....',
+      '.....CSSSSSSSSSSSSC.....',
+      '......CCCSSSSSSCCC......',
+      '.........CCCCCC.........',
     ] },
     { id: 'dog', name: 'Dog', map: { C: 'cocoa', S: 'sand', K: 'ink', B: 'bone', R: 'brick' }, art: [
-      '.CCCC........CCCC.',
-      '.CCCC........CCCC.',
-      'CCCCCCCCCCCCCCCCCC',
-      'CCCSSSSSSSSSSSSCCC',
-      'CCCSSSSSSSSSSSSCCC',
-      'CCCSSSSSSSSSSSSCCC',
-      'CCCSSBKKSSBKKSSCCC',
-      'CCCSSKKKSSKKKSSCCC',
-      'CCCSSSSKKKKSSSSCCC',
-      'CCCSSSBKKKKBSSSCCC',
-      'CCCSSBBBBBBBBSSCCC',
-      'CCCSSBBBRRBBBSSCCC',
-      '.CCSSBBBRRBBBSSCC.',
-      '....CCCCRRCCCC....',
+      '.........CCCCCCCC........',
+      '........CSSSSSSSSC.......',
+      '..CC..CCSSSSSSSSSSCC..CC.',
+      '.CCCCCSSSSSSSSSSSSSSCCCCC',
+      '.CCCCSSSSSSSSSSSSSSSSCCCC',
+      '.CCCCSSBKKSSSSSBKKSSSCCCC',
+      '.CCCCSSKKKSSSSSKKKSSSCCCC',
+      '.CCCCSSKKKSSSSSKKKSSSCCCC',
+      'CCCCCSSSSSSSSSSSSSSSSCCCC',
+      '.CCCCSSSSSSKKKKSSSSSSCCCC',
+      '.CCCCSSSSSSKKKKSSSSSSCCCC',
+      '.CCCCSSSSBBBKKBBBSSSSCCCC',
+      '.CCCCSSSSBBKKKKBBSSSSCCCC',
+      '.CCCCSSSBBBBRRBBBBSSSCCCC',
+      '..CC.CSSSBBBRRBBBSSSC.CC.',
+      '......CCSBBBRRBBBSCC.....',
+      '........CSSBRRBSSC.......',
+      '.........CCCCCCCC........',
     ] },
   ];
   const lifetimeCubes = () => S.sessions.filter((s) => !s.partial).length;
@@ -1290,7 +1302,7 @@ footer {
         return `<span class="need${h >= n ? ' is-met' : ''}"><i style="--c:${pal.color}"></i>${pal.name} ${Math.min(h, n)}/${n}</span>`;
       }).join('');
       const short = ids.filter((id) => (have[id] || 0) < need[id]).length;
-      const cell = Math.max(6, Math.floor(110 / t.art.length));   // same height for every trophy
+      const cell = Math.max(5, Math.min(27, Math.floor(110 / t.art.length)));   // same height for every trophy
       return `<article class="trophy${unlocked ? ' is-unlocked' : ' is-locked'}">
         <div class="trophy-art" style="--cols:${t.art[0].length};--cell:${cell}px">${cells}</div>
         <div class="trophy-meta">
@@ -1484,7 +1496,7 @@ footer {
     TROPHIES.forEach((t) => {
       const need = trophyNeeds(t);
       const unlocked = Object.entries(need).every(([id, n]) => (have[id] || 0) >= n);
-      const cell = Math.max(6, Math.floor(84 / t.art.length));
+      const cell = Math.max(5, Math.min(16, Math.floor(84 / t.art.length)));
       const top = baseline - t.art.length * cell;
       drawArtProgress(ctx, t.art, x, top, cell, t.map, have, '#c9c0ae');
       ctx.fillStyle = unlocked ? '#231f19' : '#786f62';
