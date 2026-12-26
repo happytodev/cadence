@@ -34,7 +34,7 @@ No account, no server, no ads, no telemetry.
 | D-15 | Break end | answered | a break ending always goes straight to focus (auto-start if enabled) — overflow never applies to a break |
 | D-16 | Cube hover | answered | hovering a cube shows its real time: the focus duration (25 min by default) for a pomodoro cube, the actual minutes for an overflow cube, plus the task name |
 | D-17 | Cube pile | answered | cubes are simulated (gravity, collisions, small rotations) and land anywhere in the drop tray; the tray is ~420 px wide on desktop so a day's cubes pile up instead of lining the floor |
-| D-18 | Trophies | answered | a trophy is a pixel drawing whose pixel count is its cube threshold (Seed 5, Cat 20, Dog 50); lifetime pomodoro cubes fill the drawing, the Hall of fame shows progress |
+| D-18 | Trophies | answered | a trophy is a pixel drawing in palette colours; larger, more realistic drawings mean more pixels and a higher threshold (Sprout 11 cubes, Cat 166, Dog 222); it unlocks only when every colour of the drawing is covered (see D-22) |
 | D-19 | Cadencers / scorecard | answered | a locally-generated 1200×630 scorecard (cubes, streak, trophies, #Cadencers) downloadable as PNG — no upload, no tracking; a public page comes later if demand exists |
 | D-20 | Name | answered | the product is **Cadence**, the community is its **Cadencers** |
 | D-21 | Palette | answered | 16 colours for projects (and pixel art), not 8: 8 hues + 8 tones (Ink, Smoke, Bone, Cocoa, Sand, Sage, Sky, Violet…) so drawings can be shaded; custom colours snap to the nearest palette entry |
@@ -181,6 +181,27 @@ DayStat { date, minutes, sessions }   // derived from Session, cached
   screen in V1.
 
 ## 9. Platform constraints (the traps)
+
+### Local storage budget
+
+- **localStorage: 5 MiB per origin** (10 MiB total Web Storage, half sessionStorage). It is
+  fine for a small settings blob; the session log belongs in IndexedDB.
+- **IndexedDB quota (2026 figures, MDN "Storage quotas and eviction criteria"):**
+  - Chromium (Chrome, Edge): up to **60 % of total disk** per origin, persistent or not
+  - Firefox: best-effort = min(**10 % of disk**, **10 GiB** per site group); persistent
+    = up to 50 % of disk, capped at 8 TiB
+  - Safari / WebKit (macOS 14+, iOS 17+): about **60 % of disk** for a browser or an
+    installed web app, about 15 % for an embedded WKWebView; older Safari asked above 1 GiB
+- **How big our data is:** a session is ~150–200 bytes of JSON. 10 pomodoros a day for
+  10 years ≈ 36 500 sessions ≈ 6–7 MB — four orders of magnitude under any quota.
+  Trophies and pixel art are static data in the bundle, not user rows.
+- **Eviction is the real risk, not size:** best-effort storage can be evicted under
+  storage pressure (LRU), and Safari proactively evicts origins unused for 7 days. So:
+  call `navigator.storage.persist()` after the first session, show
+  `navigator.storage.estimate()` in Settings, and keep JSON/CSV export + import as the
+  backup path. Wrap writes in try/catch for `QuotaExceededError`.
+
+### Other traps
 
 - **Background throttling** — Chrome may wake a hidden tab once a minute. All
   timing is timestamp-based; an optional ambient sound keeps the page in the
