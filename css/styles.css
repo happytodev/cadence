@@ -15,11 +15,16 @@
   --accent-ink: #fff8f3;
   --accent-soft: #f2d8cd;
   --radius: 14px;
+  /* locked pixels: a ghost of the colour on the panel (dark needs more of it) */
+  --ghost: 26%;
+  --ghost-ring: 70%;
   --mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
 }
 html[data-theme="dark"] {
+  --ghost: 46%;
+  --ghost-ring: 88%;
   --bg: #15120e;
   --panel: #1d1914;
   --line: #332c23;
@@ -364,8 +369,8 @@ kbd {
 .trophy-art { display: grid; grid-template-columns: repeat(var(--cols), var(--cell, 8px)); gap: var(--gap, 2px); }
 .trophy-art .px { width: var(--cell, 8px); height: var(--cell, 8px); border-radius: var(--rad, 2px); background: var(--c, var(--accent)); }
 .trophy-art .px.is-empty {
-  background: color-mix(in srgb, var(--c, var(--line)) 26%, var(--panel));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--line)) 70%, var(--panel));
+  background: color-mix(in srgb, var(--c, var(--line)) var(--ghost, 26%), var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--line)) var(--ghost-ring, 70%), var(--panel));
 }
 .trophy-bar { width: 100%; max-width: 240px; height: 4px; margin-top: 8px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
 .trophy-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
