@@ -1567,7 +1567,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       if (!d || typeof d.pomodoros !== 'number') return;
       const parts = [`${Number(d.pomodoros).toLocaleString('en-US')} pomodoros stacked`];
       if (d.hours) parts.push(`${Number(d.hours).toLocaleString('en-US')} h of focus`);
-      if (d.cadencers) parts.push(`${Number(d.cadencers).toLocaleString('en-US')} Cadencers`);
+      if (d.cadencers) parts.push(`${Number(d.cadencers).toLocaleString('en-US')} ${Number(d.cadencers) === 1 ? 'Cadencer' : 'Cadencers'}`);
       el.textContent = parts.join(' · ') + ' — reported by people who chose to share.';
       el.hidden = false;
     } catch {}
