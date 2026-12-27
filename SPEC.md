@@ -56,6 +56,9 @@ No account, no server, no ads, no telemetry.
 | D-33 | Screen layout, second pass | answered | Tasks sits above Today: `timer | tasks` then `cubes | stats`, so the Today card is no longer stretched against the timer but the pairs still share a height (timer 434 = tasks 434, cubes = stats 317). Today carries a lifetime line under the bars: `29 pomodoros since December 2026 · 12 h focused` (or “Your first pomodoro starts the count — everything stays on this device.” when empty). Settings keeps its full-width two-column block under the Hall of fame |
 | D-34 | Community counters | answered | **opt-in** (`settings.shareCounts`, off by default, `#setShare`), sent to `https://cadence.happyto.dev`. A finished pomodoro queues `{v, event, pomodoros, minutes, overflowMinutes, device}` in the IndexedDB `outbox` store (7-day TTL, removed on 2xx/409) and POSTs it to `/v1/ping`; failures are silent, retried at boot / on `online` / on the next pomodoro. `device` is a random UUID created once in the browser (`S.deviceId`) — unique Cadencers are counted server-side as `HMAC-SHA256(device, CADENCE_PEPPER)`, the raw id and the IP are never stored. `GET /v1/summary.json` (CORS, max-age 300) returns `{pomodoros, hours, cadencers, today, updatedAt}` and feeds `#communityLine` in About. Backend: Wispr app in the **private** repo `cadence-wispr` (routes, SQLite, 60 pings/min per IP, `php8.6 bin/wispr db:migrate`, smoke tests); a Cloudflare Worker reference + the contract live in `server/` |
 
+| D-35 | Timer survives a reload | answered | the running state lives in `S.runtime` (meta): `{mode, status, endsAt|remainingMs|overflowMs, elapsedMs, cycle, overflowSessionId}` written on start / pause / overflow / setMode. On boot `restoreRuntime()` recomputes from timestamps: still running → resume; already ended → record the completed session (dated `endsAt`), cycle + 1, move to the break (auto-start follows prefs); paused → restore the remainder; overflow → resume counting from the saved value (time away is never credited as focus) |
+| D-36 | Scale | answered | after a 14-inch laptop report, the Type scale was tightened: clock `clamp(52px, 8.2vw, 92px)` (was 64→112), card padding 18 (was 22), shell gap 14 and max-width 1060, header h1 26px, and the two-column layout now holds down to 760 px (was 880) |
+
 ## 3. Goals (V1)
 
 - Start a focus session in one action; keyboard-first on desktop (Space, 1/2/3).
@@ -151,7 +154,9 @@ DayStat { date, minutes, sessions }   // derived from Session, cached
 - **A-06** Given two open tasks with estimates 2 and 1, then the finish estimate
   equals 3 focus blocks + 2 short breaks from now.
 - **A-07** Given a reload during a running session, then tasks, prefs and
-  history are intact and the app reopens idle.
+  history are intact and the countdown **picks up where it was** (timestamp-based); a paused
+  session reopens paused, and a session that reached zero while the app was closed is
+  recorded and the app lands on the break.
 - **A-08** Given the app is offline, then the page loads and the timer runs.
 - **A-09** Given the user clicks Export, then a JSON file containing every
   session and task downloads, with no network call.

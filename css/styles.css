@@ -80,20 +80,20 @@ kbd {
 
 /* --- header --- */
 .top {
-  max-width: 1120px; margin: 0 auto; padding: 26px 20px 10px;
+  max-width: 1060px; margin: 0 auto; padding: 16px 18px 8px;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
 }
 .brand h1 {
   margin: 2px 0 0; font-family: var(--serif); font-weight: 400;
-  font-size: 30px; letter-spacing: -.01em;
+  font-size: 26px; letter-spacing: -.01em;
 }
 .brand h1 em { color: var(--accent); font-style: italic; }
 .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* --- shell --- */
 .shell {
-  max-width: 1120px; margin: 0 auto; padding: 14px 20px 40px;
-  display: grid; gap: 18px;
+  max-width: 1060px; margin: 0 auto; padding: 12px 18px 34px;
+  display: grid; gap: 14px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas: "timer tasks" "cubes stats" "trophies trophies" "settings settings";
   align-items: stretch;
@@ -102,7 +102,7 @@ kbd {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 22px;
+  padding: 18px;
 }
 .timer { grid-area: timer; }
 .tasks { grid-area: tasks; }
@@ -149,7 +149,7 @@ kbd {
 }
 .clock {
   font-family: var(--mono); font-variant-numeric: tabular-nums;
-  font-size: clamp(64px, 12vw, 112px); line-height: 1;
+  font-size: clamp(52px, 8.2vw, 92px); line-height: 1;
   letter-spacing: -.03em;
 }
 .clock.is-overflow { color: var(--accent); }
@@ -416,7 +416,7 @@ footer {
   font-family: var(--mono); font-size: 11px; color: var(--muted);
 }
 
-@media (max-width: 880px) {
+@media (max-width: 760px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "timer" "tasks" "cubes" "stats" "trophies" "settings";

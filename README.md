@@ -93,7 +93,7 @@ Out of scope for V1: accounts, cloud sync, mobile push, app stores.
 ## Development notes
 
 - **No build step on purpose**: vanilla ES modules, no framework, no runtime dependency. Serving the folder is the whole deploy, and Tauri can wrap these same files later.
-- **Timer correctness**: the countdown is computed from timestamps, never from tick counts, so a hidden tab or a throttled timer cannot drift.
+- **Timer correctness**: the countdown is computed from timestamps, never from tick counts, so a hidden tab or a throttled timer cannot drift. The running state is saved too: a reload (or a closed window) resumes the countdown, a paused timer stays paused, and a session that reached zero while the app was closed is recorded and the app lands on the break.
 - **Dev hook**: `?speed=60` multiplies the clock (`?speed=600`) so a 25-minute session can be tested in seconds. Off by default.
 - **After changing a file**, bump `CACHE` in `sw.js` (`cadence-v1` → `cadence-v2`): static assets are served cache-first, so the browser keeps the old copy until the worker rotates.
 

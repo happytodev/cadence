@@ -475,6 +475,70 @@ import { THEMES, TROPHIES } from './trophies.js';
     return session;
   }
 
+  /* ---------- runtime persistence: a reload or a closed window keeps the count ---------- */
+  function persistRuntime() {
+    if (status === 'running' && mode) {
+      S.runtime = { mode, status, endsAt: Date.now() + remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId };
+    } else if (status === 'paused') {
+      S.runtime = { mode, status, remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId };
+    } else if (status === 'overflow') {
+      S.runtime = { mode, status, overflowMs, elapsedMs, overflowSessionId, cycle: S.cycle || 0 };
+    } else {
+      S.runtime = null;
+    }
+    save();
+  }
+
+  function restoreRuntime() {
+    const r = S.runtime;
+    if (!r || !['focus', 'short', 'long'].includes(r.mode)) return;
+
+    mode = r.mode;
+    elapsedMs = r.elapsedMs || 0;
+    S.cycle = S.cycle || 0;
+
+    if (r.status === 'running' && typeof r.endsAt === 'number') {
+      const now = Date.now();
+      if (now < r.endsAt) {
+        remainingMs = r.endsAt - now;
+        status = 'running';
+        startLoop();
+        return;
+      }
+      // the countdown finished while the app was closed: record the session, then break
+      if (mode === 'focus') {
+        const endedAt = r.endsAt;
+        const session = recordFocus(durationMs('focus') / 1000, false);
+        session.ts = endedAt;
+        S.cycle = (S.cycle || 0) + 1;
+        save();
+        setMode(nextBreakMode());
+        if (S.settings.autoBreak) start();
+      } else {
+        if (mode === 'long') S.cycle = 0;
+        setMode('focus');
+        if (S.settings.autoFocus) start();
+      }
+      return;
+    }
+
+    if (r.status === 'paused') {
+      status = 'paused';
+      remainingMs = typeof r.remainingMs === 'number' ? r.remainingMs : durationMs(mode);
+      return;
+    }
+
+    if (r.status === 'overflow') {
+      status = 'overflow';
+      overflowSessionId = r.overflowSessionId || null;
+      overflowMs = r.overflowMs || 0;
+      startLoop();
+      return;
+    }
+
+    S.runtime = null;
+  }
+
   /* ---------- timer loop ---------- */
   function startLoop() {
     stopLoop();
@@ -532,6 +596,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (S.settings.overflowOn) {
       status = 'overflow';
       overflowSessionId = session.id;
+      persistRuntime();
       notify('Focus session done', 'Keep going as long as it flows, or take the break.');
       panelsDirty = true;
       render();
@@ -562,6 +627,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     overflowMs = 0;
     overflowSessionId = null;
     stopLoop();
+    persistRuntime();
     render();
   }
 
@@ -576,6 +642,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     } else if (status === 'running') {
       status = 'paused';
     }
+    persistRuntime();
     render();
   }
 
@@ -1590,6 +1657,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     if ($('#setShare')) $('#setShare').checked = !!S.settings.shareCounts;
     applyGamification();
     remainingMs = durationMs(mode);
+    restoreRuntime();
     panelsDirty = true;
     render();
     updateWelcome();
