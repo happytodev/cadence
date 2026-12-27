@@ -38,8 +38,11 @@ No account, no server, no ads, no telemetry.
 | D-19 | Cadencers / scorecard | answered | a locally-generated 1200×630 scorecard (cubes, streak, trophies, #Cadencers) downloadable as PNG — no upload, no tracking; a public page comes later if demand exists |
 | D-20 | Name | answered | the product is **Cadence**, the community is its **Cadencers** |
 | D-21 | Palette | answered | 16 colours for projects (and pixel art), not 8: 8 hues + 8 tones (Ink, Smoke, Bone, Cocoa, Sand, Sage, Sky, Violet…) so drawings can be shaded; custom colours snap to the nearest palette entry |
-| D-22 | Trophy unlock | answered | a trophy unlocks only when **every colour** of its drawing has enough cubes: for each colour, the lifetime count of pomodoro cubes of that colour ≥ the number of pixels of that colour (e.g. 4 Ink + 2 Brick) |
+| D-22 | Trophy filling | answered | **one cube = one pixel, any colour fills any pixel.** A finished pomodoro drops one cube; a pinned drawing consumes it and lights up its next pixel (reading order). The trophy unlocks at 100 % filled. The old per-colour gate is dropped — it forced users to run projects of every colour; a « true colours » bonus variant (pixel filled with its exact colour) is parked for later |
 | D-23 | Repository | answered | public repo `github.com/happytodev/cadence` (created 2026-12-26), MIT, topics focus-timer/pomodoro/pwa/local-first |
+| D-24 | Cubes are spent | answered | cubes are a **stock, not a lifetime threshold**: filling a pixel consumes the cube, so 353 cubes = either the Cat or the Dog, not both. Balance = lifetime cubes − cubes spent. This is the motivation: choosing what you collect has a cost |
+| D-25 | Choosing the drawing | answered | the user **pins a quest** (the drawing being collected); pinning pours the whole unspent balance into it, every new cube keeps filling it, unpinning keeps the cubes for later. Nothing is random; no order is imposed, the three drawings are just a suggested ladder (11 → 336 → 353) |
+| D-26 | Gamification off | answered | Settings has a **Cubes & pixel-art trophies** switch. Off: the Today's cubes card and the Hall of fame card (and the scorecard button) are hidden, sessions still record normally — the pixel art is an opt-in layer, never a requirement |
 
 ## 3. Goals (V1)
 

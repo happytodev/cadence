@@ -12,7 +12,7 @@ Cadence runs the Pomodoro rhythm (focus, short break, long break every N session
 
 - **Flow overflow (optional)** — when the timer hits zero the session is saved, then the clock keeps counting (`+02:14`) until you decide to take the break. Overflow minutes count, and are drawn as paler cubes.
 - **Cubes** — every completed pomodoro drops one cube in the colour of the task's project, at the bottom of the day card. Overflow adds pale cubes of the same colour. **Arrange** sorts them by completion into GitHub-style rows.
-- **Trophies (Hall of fame)** — pixel drawings made of cubes. A trophy unlocks only when, for *each colour* in the drawing, you have stacked at least as many cubes of that colour: e.g. the Cat is 336 cubes (Cocoa 58 + Sand 181 + Ink 38 + Bone 40 + Rose 19), the Dog 353 (a chibi sitting dog, 26×25 cells).
+- **Trophies (Hall of fame)** — pixel drawings made of cubes, collected one pixel at a time: pin a drawing, every finished pomodoro spends its cube to light the next pixel (any colour fills any pixel) and the trophy unlocks at 100 %. Cubes are consumed, so you choose what you collect — the Cat is 336 cubes, the Dog 353. Optional: a **Cubes & pixel-art trophies** switch in Settings hides the whole layer.
 - **Scorecard** — a 1200×630 PNG generated in the browser with your cubes, streak, trophies and `#Cadencers`. Download it, post it — nothing is uploaded.
 
 ## Principles

@@ -492,7 +492,7 @@ footer {
     <ul class="task-list" id="taskList"></ul>
   </section>
 
-  <section class="card cubes" aria-label="Today's cubes">
+  <section class="card cubes" aria-label="Today's cubes" data-gamif>
     <div class="cubes-head">
       <div>
         <h2>Today's cubes</h2>
@@ -504,7 +504,7 @@ footer {
     <div class="cube-legend" id="cubeLegend"></div>
   </section>
 
-  <section class="card trophies" aria-label="Hall of fame">
+  <section class="card trophies" aria-label="Hall of fame" data-gamif>
     <div class="trophies-head">
       <div>
         <h2>Hall of fame</h2>
@@ -513,7 +513,7 @@ footer {
       <button id="shareBtn" class="btn small" type="button" title="Generate a scorecard image">Share scorecard</button>
     </div>
     <div class="trophy-grid" id="trophyGrid"></div>
-    <p class="trophy-note">A trophy is a pixel drawing in palette colours. It unlocks when, for every colour in the drawing, you have stacked at least that many cubes of that colour. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
+    <p class="trophy-note">One finished pomodoro = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
   </section>
 
   <aside class="side">
@@ -539,6 +539,7 @@ footer {
         <div class="set-row"><label for="setAutoFocus">Auto-start focus</label><input id="setAutoFocus" type="checkbox"></div>
         <div class="set-row"><label for="setOverflow">Overflow after focus (flow mode)</label><input id="setOverflow" type="checkbox" checked></div>
         <div class="set-row"><label for="setSound">Sound on session end</label><input id="setSound" type="checkbox" checked></div>
+        <div class="set-row"><label for="setGamification">Cubes &amp; pixel-art trophies</label><input id="setGamification" type="checkbox" checked></div>
 
         <div class="proj-block">
           <div class="set-row"><span class="eyebrow">Projects &amp; colours</span></div>
@@ -681,7 +682,9 @@ footer {
       s(0, 'wispr'), s(0, 'blogr', 12), s(0, 'wispr'),
     ];
     return {
-      settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true },
+      settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true },
+      quest: 'cat',
+      filled: { sprout: 11, cat: 10 },
       projects: DEFAULT_PROJECTS.map((p) => ({ ...p })),
       tasks: [
         { id: 1, title: 'Draft the V1 spec', estimate: 2, done: false, projectId: 'wispr' },
@@ -709,6 +712,8 @@ footer {
         ui: { ...base.ui, ...(parsed.ui || {}) },
         projects: Array.isArray(parsed.projects) && parsed.projects.length ? parsed.projects : base.projects,
         sessions: Array.isArray(parsed.sessions) ? parsed.sessions : base.sessions,
+        quest: parsed.quest === undefined ? base.quest : parsed.quest,
+        filled: (parsed.filled && typeof parsed.filled === 'object') ? parsed.filled : base.filled,
       };
     } catch { return seed(); }
   };
@@ -867,6 +872,34 @@ footer {
   ];
   const lifetimeCubes = () => S.sessions.filter((s) => !s.partial).length;
 
+  /* ---------- cube economy: one cube = one pixel, spent on the pinned quest ---------- */
+  const trophy = (id) => TROPHIES.find((t) => t.id === id);
+  const trophyCells = (t) => t.art.reduce((n, row) => n + [...row].filter((ch) => ch !== '.').length, 0);
+  const spent = () => Object.values(S.filled || {}).reduce((a, b) => a + b, 0);
+  const balance = () => Math.max(0, lifetimeCubes() - spent());
+  const filledOf = (t) => Math.min(S.filled[t.id] || 0, trophyCells(t));
+  function pourInto(t) {                       // spend every free cube on this drawing
+    const need = trophyCells(t);
+    let f = filledOf(t);
+    while (balance() > 0 && f < need) { f++; S.filled[t.id] = f; }
+    if (S.filled[t.id] === undefined) S.filled[t.id] = 0;
+  }
+  function pinTrophy(id) {
+    S.quest = (S.quest === id) ? null : id;
+    if (S.quest) pourInto(trophy(S.quest));
+    save(); panelsDirty = true; render();
+  }
+  function spendOnQuest() {                    // a finished pomodoro feeds the pinned drawing
+    if (!S.quest) return;
+    const t = trophy(S.quest);
+    if (!t) return;
+    const need = trophyCells(t);
+    if ((S.filled[t.id] || 0) < need) S.filled[t.id] = (S.filled[t.id] || 0) + 1;
+  }
+  function applyGamification() {
+    document.querySelectorAll('[data-gamif]').forEach((el) => { el.hidden = !S.settings.gamification; });
+  }
+
   function cubesByColour() {
     const out = {};
     const byHex = {};
@@ -1004,6 +1037,7 @@ footer {
       partial: !!partial,
     };
     S.sessions.push(session);
+    spendOnQuest();
     save();
     panelsDirty = true;
     return session;
@@ -1290,26 +1324,23 @@ footer {
   }
 
   function renderTrophies() {
-    const have = cubesByColour();
     const total = lifetimeCubes();
     $('#trophyGrid').innerHTML = TROPHIES.map((t) => {
-      const need = trophyNeeds(t);
-      const ids = Object.keys(need);
-      const unlocked = ids.every((id) => (have[id] || 0) >= need[id]);
-      const used = {};
+      const need = trophyCells(t);
+      const filled = filledOf(t);
+      const unlocked = filled >= need;
+      const pinned = S.quest === t.id;
+      let idx = 0;
       const cells = t.art.map((row) => [...row].map((ch) => {
         if (ch === '.') return '<span class="px is-void"></span>';
         const pid = t.map[ch];
-        used[pid] = (used[pid] || 0) + 1;
-        const on = used[pid] <= (have[pid] || 0);
+        const on = idx++ < filled;
         return `<span class="px${on ? '' : ' is-empty'}" style="--c:${palColor(pid)}"></span>`;
       }).join('')).join('');
-      const chips = ids.map((pid) => {
-        const h = have[pid] || 0, n = need[pid];
-        const pal = PALETTE.find((p) => p.id === pid) || PALETTE[0];
-        return `<span class="need${h >= n ? ' is-met' : ''}"><i style="--c:${pal.color}"></i>${pal.name} ${Math.min(h, n)}/${n}</span>`;
-      }).join('');
-      const short = ids.filter((id) => (have[id] || 0) < need[id]).length;
+      const pct = Math.round((filled / need) * 100);
+      const state = unlocked ? 'unlocked' : (pinned ? 'collecting · ' + pct + '%' : pct + '% collected');
+      const action = unlocked ? '' :
+        `<button class="btn small pin${pinned ? ' is-on' : ''}" data-pin="${t.id}" type="button">${pinned ? 'Stop collecting' : 'Collect this one'}</button>`;
       // fit the tallest drawing in a 300 px stage, gap scaled with the cell
       // scale to the 300 px stage: cell and gap in fractions so every drawing fits
       // fit inside a 330 x 280 px stage: cell and gap in fractions so every drawing fits
@@ -1317,17 +1348,18 @@ footer {
       const byH = 280 / (t.art.length + (t.art.length - 1) / 8);
       const cell = Math.min(27, Math.floor(Math.min(byW, byH) * 100) / 100);
       const gap = Math.max(0.3, Math.round(cell / 14 * 100) / 100), rad = cell >= 6 ? 2 : 0;
-      return `<article class="trophy${unlocked ? ' is-unlocked' : ' is-locked'}">
+      return `<article class="trophy${unlocked ? ' is-unlocked' : ' is-locked'}${pinned ? ' is-pinned' : ''}">
         <div class="trophy-stage"><div class="trophy-art" style="--cols:${t.art[0].length};--cell:${cell}px;--gap:${gap}px;--rad:${rad}px">${cells}</div></div>
         <div class="trophy-meta">
           <strong>${t.name}</strong>
-          <span class="eyebrow">${unlocked ? 'unlocked' : short + ' colour' + (short > 1 ? 's' : '') + ' short'}</span>
-          <div class="trophy-needs">${chips}</div>
+          <span class="eyebrow">${state}</span>
+          <div class="trophy-needs"><span class="need${unlocked ? ' is-met' : ''}">${filled}/${need} cubes</span></div>
+          ${action}
         </div>
       </article>`;
     }).join('');
-    const won = TROPHIES.filter((t) => Object.entries(trophyNeeds(t)).every(([id, n]) => (have[id] || 0) >= n)).length;
-    $('#trophySummary').textContent = `${total} cubes stacked · ${won} of ${TROPHIES.length} trophies`;
+    const won = TROPHIES.filter((t) => filledOf(t) >= trophyCells(t)).length;
+    $('#trophySummary').textContent = `${total} cubes stacked · ${balance()} to spend · ${won} of ${TROPHIES.length} trophies`;
   }
 
   function renderProjects() {
@@ -1461,15 +1493,14 @@ footer {
   }
 
   /* ---------- scorecard (drawn locally, no network) ---------- */
-  function drawArtProgress(ctx, art, x0, y0, cell, map, have, colorOff) {
-    const used = {};
+  function drawArtProgress(ctx, art, x0, y0, cell, map, filled, colorOff) {
+    let idx = 0;
     art.forEach((row, r) => {
       [...row].forEach((ch, c) => {
         if (ch === '.') return;
         const pid = map[ch];
-        used[pid] = (used[pid] || 0) + 1;
         const x = x0 + c * cell, y = y0 + r * cell;
-        if (used[pid] <= (have[pid] || 0)) {
+        if (idx++ < filled) {
           ctx.fillStyle = palColor(pid);
           ctx.fillRect(x, y, Math.max(1, cell - 1), Math.max(1, cell - 1));
         } else {
@@ -1506,17 +1537,16 @@ footer {
     ctx.fillText(`${streak()}-day streak · ${todayMinutes()} min focused today`, 82, 456);
 
     let x = 640;
-    const have = cubesByColour();
     const baseline = 330;
     TROPHIES.forEach((t) => {
-      const need = trophyNeeds(t);
-      const unlocked = Object.entries(need).every(([id, n]) => (have[id] || 0) >= n);
+      const filled = filledOf(t);
+      const unlocked = filled >= trophyCells(t);
       const cell = Math.max(2, Math.min(16, Math.floor(110 / t.art.length)));
       const top = baseline - t.art.length * cell;
-      drawArtProgress(ctx, t.art, x, top, cell, t.map, have, '#c9c0ae');
+      drawArtProgress(ctx, t.art, x, top, cell, t.map, filled, '#c9c0ae');
       ctx.fillStyle = unlocked ? '#231f19' : '#786f62';
       ctx.font = '400 18px ui-monospace, Menlo, monospace';
-      ctx.fillText(`${t.name} ${unlocked ? 'unlocked' : 'locked'}`, x, baseline + 30);
+      ctx.fillText(`${t.name} ${unlocked ? 'unlocked' : filled + '/' + trophyCells(t)}`, x, baseline + 30);
       x += 165;
     });
 
@@ -1659,6 +1689,13 @@ footer {
   bindCheck('#setAutoFocus', 'autoFocus');
   bindCheck('#setOverflow', 'overflowOn');
   bindCheck('#setSound', 'sound');
+  $('#setGamification').addEventListener('change', (e) => {
+    S.settings.gamification = e.target.checked; save(); applyGamification();
+  });
+  $('#trophyGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pin]');
+    if (b) pinTrophy(b.dataset.pin);
+  });
 
   /* tooltip over cubes */
   const tipEl = $('#cubeTip');
@@ -1720,6 +1757,8 @@ footer {
   $('#setAutoFocus').checked = S.settings.autoFocus;
   $('#setOverflow').checked = S.settings.overflowOn;
   $('#setSound').checked = S.settings.sound;
+  $('#setGamification').checked = S.settings.gamification;
+  applyGamification();
   remainingMs = durationMs(mode);
   panelsDirty = true;
   render();
