@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-accent="brick">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence — one task at a time</title>
+<meta name="description" content="A free, open-source, local-first focus timer. One task at a time: pomodoros, tasks, cubes and pixel-art trophies, all stored on your device.">
+<meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15120e" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+
+<header class="top">
+  <div class="brand">
+    <span class="eyebrow">focus timer</span>
+    <h1>cadence, <em>one task at a time</em></h1>
+  </div>
+  <div class="top-actions">
+    <button id="shortcutsBtn" class="btn small" type="button" title="Keyboard shortcuts">Shortcuts <kbd>?</kbd></button>
+    <button id="themeBtn" class="btn small" type="button">Dark</button>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="card timer" aria-label="Timer">
+    <div class="modes" role="tablist" aria-label="Session type">
+      <button class="mode is-active" role="tab" aria-selected="true" data-mode="focus" type="button">Focus</button>
+      <button class="mode" role="tab" aria-selected="false" data-mode="short" type="button">Short break</button>
+      <button class="mode" role="tab" aria-selected="false" data-mode="long" type="button">Long break</button>
+    </div>
+    <div class="clock-row">
+      <div class="clock" id="clock" role="timer">25:00</div>
+      <span class="eyebrow clock-tag" id="clockTag">focus · 25 min</span>
+    </div>
+    <p class="state" id="stateLine">Ready when you are.</p>
+    <div class="cycles" id="cycles" aria-label="Sessions in current cycle"></div>
+    <div class="controls">
+      <button id="btnMain" class="btn primary" type="button">Start</button>
+      <button id="btnSkip" class="btn" type="button">Skip</button>
+      <button id="btnReset" class="btn ghost" type="button">Reset</button>
+      <span class="kbd-hint">Space to start · ? for all keys</span>
+    </div>
+    <div class="now-on">
+      <span class="eyebrow">Working on</span>
+      <strong id="currentTask">—</strong>
+      <span class="eyebrow" id="currentProject"></span>
+    </div>
+  </section>
+
+  <section class="card tasks" aria-label="Tasks">
+    <div class="tasks-head">
+      <h2>Tasks</h2>
+      <span class="eyebrow" id="finishAt">finish ~ —</span>
+    </div>
+    <form class="task-form" id="taskForm">
+      <input id="taskInput" type="text" placeholder="Add a task, press Enter" autocomplete="off">
+      <button class="btn small" type="submit">Add</button>
+    </form>
+    <ul class="task-list" id="taskList"></ul>
+  </section>
+
+  <section class="card cubes" aria-label="Today's cubes" data-gamif>
+    <div class="cubes-head">
+      <div>
+        <h2>Today's cubes</h2>
+        <span class="eyebrow" id="cubeSummary">0 pomodoros</span>
+      </div>
+      <button id="btnArrange" class="btn small" type="button">Arrange</button>
+    </div>
+    <div class="cube-field" id="cubeField" data-mode="pile" aria-live="polite"></div>
+    <div class="cube-legend" id="cubeLegend"></div>
+  </section>
+
+  <section class="card trophies" aria-label="Hall of fame" data-gamif>
+    <div class="trophies-head">
+      <div>
+        <h2>Hall of fame</h2>
+        <span class="eyebrow" id="trophySummary">0 cubes stacked</span>
+      </div>
+      <button id="shareBtn" class="btn small" type="button" title="Generate a scorecard image">Share scorecard</button>
+    </div>
+    <div class="theme-filter" id="themeFilter" role="tablist" aria-label="Collections"></div>
+    <div id="trophyGrid"></div>
+    <p class="trophy-note">One finished pomodoro = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
+  </section>
+
+  <aside class="side">
+    <section class="card stats" aria-label="Today">
+      <h2>Today</h2>
+      <div class="stats-grid">
+        <div><div class="stat-figure" id="statMinutes">0</div><span class="stat-label">min focused</span></div>
+        <div><div class="stat-figure" id="statSessions">0</div><span class="stat-label">sessions</span></div>
+        <div><div class="stat-figure" id="statStreak">0</div><span class="stat-label">day streak</span></div>
+      </div>
+      <div class="bars" id="bars" aria-hidden="true"></div>
+    </section>
+
+    <section class="card settings" aria-label="Settings">
+      <details id="settingsDetails">
+        <summary><h2>Settings</h2></summary>
+        <div class="set-row"><label for="setFocus">Focus</label><input id="setFocus" type="number" min="1" max="90" value="25"></div>
+        <div class="set-row"><label for="setShort">Short break</label><input id="setShort" type="number" min="1" max="30" value="5"></div>
+        <div class="set-row"><label for="setLong">Long break</label><input id="setLong" type="number" min="1" max="60" value="15"></div>
+        <div class="set-row"><label for="setCycles">Cycles before long break</label><input id="setCycles" type="number" min="2" max="8" value="4"></div>
+        <div class="set-row"><label for="setAutoBreak">Auto-start breaks</label><input id="setAutoBreak" type="checkbox"></div>
+        <div class="set-row"><label for="setAutoFocus">Auto-start focus</label><input id="setAutoFocus" type="checkbox"></div>
+        <div class="set-row"><label for="setOverflow">Overflow after focus (flow mode)</label><input id="setOverflow" type="checkbox" checked></div>
+        <div class="set-row"><label for="setSound">Sound on session end</label><input id="setSound" type="checkbox" checked></div>
+        <div class="set-row"><label for="setGamification">Cubes &amp; pixel-art trophies</label><input id="setGamification" type="checkbox" checked></div>
+
+        <div class="set-row"><span class="eyebrow">Accent</span>
+          <span class="accent-swatches" role="group" aria-label="Accent colour">
+            <button class="accent-swatch is-on" data-accent="brick" type="button" title="brick" aria-label="brick"></button>
+            <button class="accent-swatch" data-accent="forest" type="button" title="forest" aria-label="forest"></button>
+            <button class="accent-swatch" data-accent="violet" type="button" title="violet" aria-label="violet"></button>
+          </span>
+        </div>
+
+        <div class="proj-block">
+          <div class="set-row"><span class="eyebrow">Data</span></div>
+          <p class="pwa-hint">Install Cadence from your browser menu (Chrome: “Install app”, Safari: “Add to Dock”) to get it out of the tab bar.</p>
+          <div class="data-row" id="installRow" hidden>
+            <button class="btn small" id="btnInstall" type="button">Install Cadence</button>
+          </div>
+          <div class="data-row">
+            <button class="btn small" id="btnExport" type="button">Export JSON</button>
+            <button class="btn small" id="btnCsv" type="button">Export CSV</button>
+            <label class="btn small" for="importFile">Import…</label>
+            <input id="importFile" type="file" accept="application/json,.json" hidden>
+          </div>
+          <div class="data-row">
+            <button class="btn small" id="btnDemo" type="button">Load demo data</button>
+            <button class="btn small" id="btnResetAll" type="button">Erase everything</button>
+          </div>
+          <p class="data-note" id="storageLine">local storage — checking…</p>
+        </div>
+
+        <div class="proj-block">
+          <div class="set-row"><span class="eyebrow">Projects &amp; colours</span></div>
+          <ul class="proj-list" id="projList"></ul>
+          <form class="proj-form" id="projForm">
+            <input id="projName" type="text" placeholder="New project" maxlength="20" autocomplete="off">
+            <div class="proj-palette" id="projPalette"></div>
+            <button class="btn small" type="submit">Add</button>
+          </form>
+        </div>
+      </details>
+    </section>
+  </aside>
+</main>
+
+<dialog id="shortcuts" class="sheet" aria-labelledby="shortcutsTitle">
+  <h2 id="shortcutsTitle">Keyboard</h2>
+  <p>One screen, one hand on the keyboard.</p>
+  <dl class="kbd-grid">
+    <dt><kbd>Space</kbd></dt><dd>Start / pause the timer</dd>
+    <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Jump to focus · short break · long break</dd>
+    <dt><kbd>T</kbd></dt><dd>New task (focus the input)</dd>
+    <dt><kbd>S</kbd></dt><dd>Open / close settings</dd>
+    <dt><kbd>A</kbd></dt><dd>Arrange the cubes (or scatter them back)</dd>
+    <dt><kbd>D</kbd></dt><dd>Dark / light</dd>
+    <dt><kbd>?</kbd></dt><dd>This list</dd>
+    <dt><kbd>Esc</kbd></dt><dd>Close this list</dd>
+  </dl>
+  <form method="dialog"><button class="btn small" type="submit">Close</button></form>
+</dialog>
+
+<dialog id="shareDlg" class="sheet share-sheet" aria-labelledby="shareTitle">
+  <h2 id="shareTitle">Scorecard</h2>
+  <p>Generated in the browser, ready for the feed.</p>
+  <img id="scoreImg" alt="Cadence scorecard" width="600">
+  <div class="share-actions">
+    <a id="scoreDl" class="btn small" download="cadence-scorecard.png" href="#">Download PNG</a>
+    <form method="dialog"><button class="btn small" type="submit">Close</button></form>
+  </div>
+</dialog>
+
+<div id="cubeTip" class="cube-tip" hidden></div>
+
+<footer>V1 scope · offline PWA · local-first · no account · no tracking · MIT licence</footer>
+
+<noscript><p style="padding:20px">Cadence is a local-first web app and needs JavaScript. Nothing is sent to a server.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

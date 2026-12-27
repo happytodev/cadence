@@ -2,15 +2,15 @@
 
 **One task at a time.** A free, open-source, local-first focus timer — and a small stack of cubes that shows the work you actually did.
 
-> **Status: design / mockup.** V1 is not built yet. The spec and an interactive mockup live in this repo: [`SPEC.md`](SPEC.md) and [`mockup.html`](mockup.html).
+> **Status: V1 built — installable PWA.** No account, no server, no build step: `index.html` + `css/` + `js/` + a service worker. See [`SPEC.md`](SPEC.md) for the decisions and [`mockup.html`](mockup.html) for the design reference.
 
-![Cadence mockup](docs/screenshot.png)
+![Cadence](docs/screenshot.png)
 
 ## What it is
 
 Cadence runs the Pomodoro rhythm (focus, short break, long break every N sessions) with four things a kitchen timer does not do:
 
-- **Flow overflow (optional)** — when the timer hits zero the session is saved, then the clock keeps counting (`+02:14`) until you decide to take the break. Overflow minutes count, and are drawn as paler cubes.
+- **Flow overflow (optional)** — when the timer hits zero the session is saved, then the clock keeps counting (`+02:14`) until you decide to take the break. Overflow minutes count, and are drawn as paler cubes. A finished break never overflows: it goes straight to focus.
 - **Cubes** — every completed pomodoro drops one cube in the colour of the task's project, at the bottom of the day card. Overflow adds pale cubes of the same colour. **Arrange** sorts them by completion into GitHub-style rows.
 - **Trophies (Hall of fame)** — **51 pixel drawings in 6 collections** (Garden, Pets, Night sky, Desk, Small wins, Hero), collected one pixel at a time: pin a drawing, every finished pomodoro spends its cube to light the next pixel (any colour fills any pixel) and the trophy unlocks at 100 %. Cubes are consumed, so you choose what you collect — from 11 cubes for the Sprout up to 538 for the Panda. Optional: a **Cubes & pixel-art trophies** switch in Settings hides the whole layer.
 - **Scorecard** — a 1200×630 PNG generated in the browser with your cubes, streak, trophies and `#Cadencers`. Download it, post it — nothing is uploaded.
@@ -20,37 +20,66 @@ Cadence runs the Pomodoro rhythm (focus, short break, long break every N session
 - **Free** — no paid tier, no trial.
 - **Open source** — MIT licence.
 - **Local-first** — everything lives in your browser (IndexedDB). No account, no server, no telemetry, no ads.
-- **Yours** — full export (JSON, CSV).
+- **Yours** — full export (JSON, CSV) and import.
 - **One screen, keyboard first** — `Space` start/pause, `1`/`2`/`3` focus and breaks, `T` new task, `S` settings, `A` arrange the cubes, `D` dark mode, `?` for the full list.
 
-## How it works (V1)
+## Run it
 
-1. Add a task and give it a project — each project has a colour from the 16-colour palette.
-2. Estimate the task in pomodoros; Cadence shows the estimated finish time for the day.
-3. Start. Focus. When the timer rings, the session is recorded and a cube drops.
-4. Take the break, repeat; after N sessions, a long break.
-5. Watch the pile grow, arrange it, unlock trophies, share your scorecard.
+No toolchain, no dependency, no build step.
+
+```sh
+cd cadence
+python3 -m http.server 8137
+# then open http://localhost:8137
+```
+
+A service worker needs `http(s)` (not `file://`), so use the local server — or the hosted copy once GitHub Pages is enabled.
+
+### Install it on your machine
+
+- **Chrome / Edge (macOS, Windows, Linux, Android)** — the install button inside *Settings → Data → Install Cadence* when the browser offers it, or the install icon in the address bar, or ⋮ → *Install app*.
+- **Safari (macOS, iOS)** — *File → Add to Dock* (macOS 14+), or *Share → Add to Home Screen* on iPhone/iPad.
+
+After that Cadence runs in its own window with its own icon, offline, and its data stays on the device.
+
+## Data
+
+Everything is stored locally in IndexedDB (`cadence`: a `meta` document + one row per session), so a year of pomodoros is a few hundred kB. Cadence asks for persistent storage after the first session, shows the usage in *Settings → Data*, and lets you export a JSON backup / CSV session log and import a backup back. Erasing everything is a button there too — nothing leaves the device unless you download it.
+
+## Project layout
+
+```
+index.html              one screen: timer, tasks, cubes, hall of fame, stats, settings
+css/styles.css          design tokens (paper / warm near-black), 3 accents
+js/app.js               state, timers, rendering, IndexedDB storage, export/import
+js/trophies.js          the 51 drawings (art is data, not code)
+manifest.webmanifest    PWA manifest
+sw.js                   service worker: app shell cached, navigations network-first
+icons/                  192 / 512 / maskable / apple-touch-icon
+mockup.html             the original standalone design mockup (kept for reference)
+docs/screenshot.png     screenshot used by this README
+SPEC.md                 the spec: decisions, entities, workflows, acceptance criteria
+CREDITS.md              Noto Emoji attribution (Apache 2.0) for the trophy art
+```
 
 ## Roadmap
 
-- **V1 — installable PWA**: timer, tasks, projects & colours, cubes, stats, trophies, scorecard, export. Installable from the browser on macOS, Linux and phones.
+- **V1 — installable PWA** ✅ timer, tasks, projects & colours, cubes, stats, trophies, scorecard, export/import. Installable from the browser on macOS, Linux and phones.
 - **V2 — Tauri shell** (same front-end): menu-bar icon, global shortcut, exact timing when hidden, native notifications, autostart, and app/site blocking on desktop.
 - **Later (idea)** — optional sync (WebDAV), a public Cadencers page built only from scorecards people choose to publish.
 
 Out of scope for V1: accounts, cloud sync, mobile push, app stores.
 
-## Design documents
+## Development notes
 
-- [`SPEC.md`](SPEC.md) — the specification: decisions, entities, workflows, acceptance criteria.
-- [`mockup.html`](mockup.html) — a standalone, interactive mockup: open it in a browser, no build needed.
-
-## Development
-
-Not started. The proposal is vanilla TypeScript + Vite, no UI framework and no runtime dependency; service worker for offline; IndexedDB for storage. Open decisions (stack, UI language, repo layout) are tracked in `SPEC.md` §2.
+- **No build step on purpose**: vanilla ES modules, no framework, no runtime dependency. Serving the folder is the whole deploy, and Tauri can wrap these same files later.
+- **Timer correctness**: the countdown is computed from timestamps, never from tick counts, so a hidden tab or a throttled timer cannot drift.
+- **Dev hook**: `?speed=60` multiplies the clock (`?speed=600`) so a 25-minute session can be tested in seconds. Off by default.
+- **After changing a file**, bump `CACHE` in `sw.js` (`cadence-v1` → `cadence-v2`): static assets are served cache-first, so the browser keeps the old copy until the worker rotates.
 
 ## Contributing
 
-Issues and ideas are welcome once V1 exists. Keep the project's principles in mind: free, local-first, no tracking.
+Issues and ideas are welcome. Keep the project's principles in mind: free, local-first, no tracking.
 
 ## Credits and trademarks
 

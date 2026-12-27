@@ -22,9 +22,9 @@ No account, no server, no ads, no telemetry.
 | D-03 | V1 scope | answered | timer + tasks + stats; no app/site blocking, no sync |
 | D-04 | Licence | answered | MIT |
 | D-05 | Data model | answered | local-first: IndexedDB only, no account, no backend, full export |
-| D-06 | Front-end stack | **open** | proposal: vanilla TypeScript + Vite, no UI framework, no runtime dependency |
-| D-07 | UI language | **open** | proposal: English UI first, French strings ready, no i18n framework in V1 |
-| D-08 | Repository | **open** | proposal: GitHub, `happytodev/<name>`, public from the first commit |
+| D-06 | Front-end stack | answered | **no build step**: vanilla ES modules (`js/app.js`, `js/trophies.js`), plain CSS, no framework, no runtime dependency, no bundler — serving the folder is the deploy, and Tauri can wrap the same files |
+| D-07 | UI language | answered | English UI only in V1, no i18n framework; strings live inline in `index.html` / `js/app.js` |
+| D-08 | Repository | answered | GitHub `happytodev/cadence`, public from the first commit (see D-23) |
 | D-09 | Projects | answered | a task belongs to one project or none; each project has a colour; tasks without a project use the default colour |
 | D-10 | Cubes | answered | one cube per completed focus session, coloured by its project; overflow is counted and drawn as cubes in the same colour, paler |
 | D-11 | Cube layout | answered | by default cubes pile up loosely at the bottom of the day card; "Arrange" sorts them in completion order into GitHub-style rows |
@@ -44,6 +44,9 @@ No account, no server, no ads, no telemetry.
 | D-25 | Choosing the drawing | answered | the user **pins a quest** (the drawing being collected); pinning pours the whole unspent balance into it, every new cube keeps filling it, unpinning keeps the cubes for later. Nothing is random; no order is imposed, the three drawings are just a suggested ladder (11 → 336 → 353) |
 | D-26 | Gamification off | answered | Settings has a **Cubes & pixel-art trophies** switch. Off: the Today's cubes card and the Hall of fame card (and the scorecard button) are hidden, sessions still record normally — the pixel art is an opt-in layer, never a requirement |
 | D-27 | Trophy set V1 | answered | **51 trophies in 6 collections** — Garden (11), Pets (10), Night sky (8), Desk (8), Small wins (8), Hero (6). Price = number of pixels, from 11 (Sprout) to 538 (Panda), median 117. The 48 small/medium ones are derived from **Noto Emoji (Apache 2.0, Google)** rendered at 512 px, flattened to the 16-colour palette (CIELAB nearest, k-means 4-6 clusters, alpha mask, cocoa outline); Cat, Dog and Sprout are bespoke. The Hall of fame filters by collection and shows `n/m collected` per collection |
+
+| D-28 | Storage layout (V1) | answered | IndexedDB database `cadence`: object store `meta` (key `state`: settings, projects, tasks, quest, filled, cycle, arrangement, ui) + object store `sessions` (keyPath `id`, one row per session). `save()` is debounced 120 ms, writes the meta document plus only the sessions whose JSON changed, and is flushed on `pagehide` / tab hide. `navigator.storage.persist()` is requested after the first session; usage and persistence state are shown in Settings → Data |
+| D-29 | Dev hook | answered | `?speed=60` multiplies the timer clock (and `?speed=600`) so a 25-minute session can be exercised in seconds. Never on by default, not exposed in the UI |
 
 ## 3. Goals (V1)
 

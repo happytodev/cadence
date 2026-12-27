@@ -1,0 +1,1348 @@
+import { THEMES, TROPHIES } from './trophies.js';
+
+
+(() => {
+  'use strict';
+
+  const $ = (s) => document.querySelector(s);
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- projects ---------- */
+  // 16-colour palette: 8 hues for projects + 8 tones (dark / light neutrals and ramps)
+  // picked so pixel art can be shaded. Measured with CIEDE2000: closest pair 10.6
+  // (plum/rose, already in the original 8); every other pair is further apart.
+  const PALETTE = [
+    { id: 'teal',   name: 'Teal',   color: '#2f7d6b' },
+    { id: 'ochre',  name: 'Ochre',  color: '#c08a2e' },
+    { id: 'plum',   name: 'Plum',   color: '#8a5a8f' },
+    { id: 'blue',   name: 'Blue',   color: '#3f6fa8' },
+    { id: 'brick',  name: 'Brick',  color: '#b5523f' },
+    { id: 'olive',  name: 'Olive',  color: '#5f8a3a' },
+    { id: 'rose',   name: 'Rose',   color: '#a35d7a' },
+    { id: 'smoke',  name: 'Smoke',  color: '#8b8578' },
+    { id: 'steel',  name: 'Steel',  color: '#3e92be' },
+    { id: 'cocoa',  name: 'Cocoa',  color: '#77552e' },
+    { id: 'sand',   name: 'Sand',   color: '#cfaa7f' },
+    { id: 'ink',    name: 'Ink',    color: '#302f2d' },
+    { id: 'bone',   name: 'Bone',   color: '#e4ddcd' },
+    { id: 'sage',   name: 'Sage',   color: '#9cc598' },
+    { id: 'sky',    name: 'Sky',    color: '#7eb0db' },
+    { id: 'violet', name: 'Violet', color: '#513ab9' },
+  ];
+  const palColor = (id) => (PALETTE.find((p) => p.id === id) || PALETTE[7]).color;
+  const DEFAULT_COLOR = palColor('smoke');
+  const hexToRgb = (h) => { const s = h.replace('#', ''); return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16)); };
+  const nearestPaletteColor = (hex) => {
+    if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return DEFAULT_COLOR;
+    const [r, g, b] = hexToRgb(hex);
+    let best = PALETTE[0], bd = Infinity;
+    PALETTE.forEach((p) => {
+      const [pr, pg, pb] = hexToRgb(p.color);
+      const d = (r - pr) ** 2 + (g - pg) ** 2 + (b - pb) ** 2;
+      if (d < bd) { bd = d; best = p; }
+    });
+    return best.color;
+  };
+  const proj = (id) => S.projects.find((p) => p.id === id) || S.projects[0];
+
+  /* ---------- dates ---------- */
+  const dayStart = (offset = 0) => {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    d.setDate(d.getDate() + offset);
+    return d.getTime();
+  };
+  const dayKey = (ts) => {
+    const d = new Date(ts);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  };
+  const isToday = (ts) => dayKey(ts) === dayKey(Date.now());
+
+  /* ---------- storage: IndexedDB, local-first (SPEC §9) ---------- */
+  const DB_NAME = 'cadence';
+  const DB_VERSION = 1;
+  let db = null;
+
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('no-indexeddb'));
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const d = req.result;
+        if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
+        if (!d.objectStoreNames.contains('sessions')) d.createObjectStore('sessions', { keyPath: 'id' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  const store = (name, mode) => db.transaction(name, mode).objectStore(name);
+  const idbGet = (name, key) => new Promise((resolve) => {
+    try { const r = store(name, 'readonly').get(key); r.onsuccess = () => resolve(r.result); r.onerror = () => resolve(null); } catch { resolve(null); }
+  });
+  const idbAll = (name) => new Promise((resolve) => {
+    try { const r = store(name, 'readonly').getAll(); r.onsuccess = () => resolve(r.result || []); r.onerror = () => resolve([]); } catch { resolve([]); }
+  });
+  const idbPut = (name, value, key) => new Promise((resolve) => {
+    try { const os = store(name, 'readwrite'); const r = key === undefined ? os.put(value) : os.put(value, key); r.onsuccess = () => resolve(true); r.onerror = () => resolve(false); } catch { resolve(false); }
+  });
+  const idbDel = (name, key) => new Promise((resolve) => {
+    try { const r = store(name, 'readwrite').delete(key); r.onsuccess = () => resolve(true); r.onerror = () => resolve(false); } catch { resolve(false); }
+  });
+  const idbClear = (name) => new Promise((resolve) => {
+    try { const r = store(name, 'readwrite').clear(); r.onsuccess = () => resolve(true); r.onerror = () => resolve(false); } catch { resolve(false); }
+  });
+
+  const emptyState = () => ({
+    settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true },
+    quest: null,
+    filled: {},
+    projects: [{ id: 'none', name: 'No project', color: palColor('smoke'), locked: true }],
+    tasks: [],
+    activeTaskId: null,
+    sessions: [],
+    cycle: 0,
+    arranged: false,
+    ui: { theme: 'light', accent: 'brick', trophyTheme: 'all' },
+  });
+
+  let S = emptyState();
+
+  /* the meta document is everything except the session log */
+  const storedSessions = new Map();
+  const metaOf = () => { const { sessions, ...rest } = S; return rest; };
+  let saveQueued = null;
+  function saveNow() {
+    if (!db) return Promise.resolve();
+    const jobs = [idbPut('meta', metaOf(), 'state')];
+    const seen = new Set();
+    for (const s of S.sessions) {
+      seen.add(s.id);
+      const json = JSON.stringify(s);
+      if (storedSessions.get(s.id) !== json) { storedSessions.set(s.id, json); jobs.push(idbPut('sessions', s)); }
+    }
+    for (const id of [...storedSessions.keys()]) {
+      if (!seen.has(id)) { storedSessions.delete(id); jobs.push(idbDel('sessions', id)); }
+    }
+    return Promise.all(jobs);
+  }
+  const save = () => {
+    if (saveQueued) return;
+    saveQueued = setTimeout(() => { saveQueued = null; saveNow(); }, 120);
+  };
+  const flushSave = () => { if (saveQueued) { clearTimeout(saveQueued); saveQueued = null; } saveNow(); };
+
+  async function hydrate() {
+    try { db = await openDb(); } catch { db = null; }
+    if (!db) return;
+    const meta = await idbGet('meta', 'state');
+    const rows = await idbAll('sessions');
+    if (meta) {
+      S = {
+        ...S,
+        ...meta,
+        settings: { ...S.settings, ...(meta.settings || {}) },
+        ui: { ...S.ui, ...(meta.ui || {}) },
+        projects: Array.isArray(meta.projects) && meta.projects.length ? meta.projects : S.projects,
+        tasks: Array.isArray(meta.tasks) ? meta.tasks : [],
+        filled: meta.filled && typeof meta.filled === 'object' ? meta.filled : {},
+      };
+    }
+    S.sessions = rows.sort((a, b) => a.ts - b.ts);
+    rows.forEach((r) => storedSessions.set(r.id, JSON.stringify(r)));
+  }
+
+  /* ---------- demo data (Settings → Load demo data) ---------- */
+  const demoState = () => {
+    const demoProjects = [
+      { id: 'none',   name: 'No project', color: palColor('smoke'), locked: true },
+      { id: 'wispr',  name: 'Wispr',      color: palColor('teal') },
+      { id: 'blogr',  name: 'Blogr',      color: palColor('ochre') },
+      { id: 'slonto', name: 'Slonto',     color: palColor('plum') },
+      { id: 'jardin', name: 'Jardin',     color: palColor('sage') },
+      { id: 'phage',  name: 'Phage',      color: palColor('olive') },
+    ];
+    const colorOf = (id) => (demoProjects.find((p) => p.id === id) || demoProjects[0]).color;
+    let n = 0;
+    const s = (off, projectId, overflowMin = 0) => {
+      const d = new Date(dayStart(off));
+      d.setHours(9 + (n % 7), (n * 7) % 50, 0, 0);
+      n++;
+      return {
+        id: 'demo' + n + '-' + projectId,
+        ts: d.getTime(),
+        projectId,
+        color: colorOf(projectId),
+        taskTitle: null,
+        seconds: 1500,
+        minutes: 25,
+        overflowSeconds: overflowMin * 60,
+        overflowMin,
+        partial: false,
+      };
+    };
+    const sessions = [
+      s(-6, 'wispr'), s(-6, 'blogr'), s(-6, 'jardin'),
+      s(-5, 'wispr'), s(-5, 'wispr'), s(-5, 'blogr'), s(-5, 'none'), s(-5, 'jardin'), s(-5, 'jardin'), s(-5, 'jardin'),
+      s(-4, 'slonto'), s(-4, 'phage'),
+      s(-3, 'wispr'), s(-3, 'wispr'), s(-3, 'none'), s(-3, 'jardin'), s(-3, 'jardin'), s(-3, 'jardin'), s(-3, 'phage'),
+      s(-1, 'wispr'), s(-1, 'blogr'), s(-1, 'blogr'), s(-1, 'slonto'), s(-1, 'wispr'), s(-1, 'jardin'), s(-1, 'phage'),
+      s(0, 'wispr'), s(0, 'blogr', 12), s(0, 'wispr'),
+    ];
+    return {
+      settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true },
+      quest: 'cat',
+      filled: { sprout: 11, cat: 10 },
+      projects: demoProjects,
+      tasks: [
+        { id: 1, title: 'Draft the V1 spec', estimate: 2, done: false, projectId: 'wispr' },
+        { id: 2, title: 'Review the pull request', estimate: 1, done: false, projectId: 'blogr' },
+        { id: 3, title: 'Write release notes', estimate: 1, done: false, projectId: 'none' },
+      ],
+      activeTaskId: 1,
+      sessions,
+      cycle: 0,
+      arranged: false,
+      ui: { theme: 'light', accent: 'brick', trophyTheme: 'all' },
+    };
+  };
+
+  /* ---------- runtime ---------- */
+  let mode = 'focus';              // focus | short | long
+  let status = 'idle';             // idle | running | paused | overflow
+  let remainingMs = S.settings.focus * 60000;
+  let elapsedMs = 0;
+  let overflowMs = 0;
+  let lastTick = 0;
+  let speed = Number(new URLSearchParams(location.search).get('speed')) > 1 ? Number(new URLSearchParams(location.search).get('speed')) : 1;
+  let overflowSessionId = null;
+  let pendingDrop = null;
+  let panelsDirty = true;
+  let animateCubes = false;
+  let lastCubeSig = '';
+  let newProjColor = PALETTE[0].color;
+
+  const durationMs = (m) => S.settings[m] * 60000;
+
+  /* ---------- derived data ---------- */
+  const todaySessions = () => S.sessions.filter((s) => isToday(s.ts));
+  const sessionSeconds = (s) => {
+    const base = s.seconds != null ? s.seconds : (s.minutes || 0) * 60;
+    const over = s.overflowSeconds != null ? s.overflowSeconds : (s.overflowMin || 0) * 60;
+    return base + over;
+  };
+  const todayMinutes = () => Math.round(todaySessions().reduce((a, s) => a + sessionSeconds(s), 0) / 60);
+
+  function streak() {
+    let n = 0;
+    for (let i = 0; i < 60; i++) {
+      const k = dayKey(dayStart(-i));
+      const has = S.sessions.some((s) => dayKey(s.ts) === k && !s.partial);
+      if (has) { n++; continue; }
+      if (i === 0) continue;
+      break;
+    }
+    return n;
+  }
+
+  const fmtDur = (sec) => {
+    const s = Math.max(1, Math.round(sec));
+    if (s < 60) return s + ' s';
+    const m = Math.round(s / 60);
+    if (m < 60) return m + ' min';
+    return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
+  };
+
+  function todayCubes() {
+    const out = [];
+    S.sessions
+      .filter((s) => isToday(s.ts) && !s.partial)
+      .sort((a, b) => a.ts - b.ts)
+      .forEach((s) => {
+        const p = proj(s.projectId);
+        const color = s.color || p.color;
+        const baseSec = s.seconds != null ? s.seconds : (s.minutes || 25) * 60;
+        const task = s.taskTitle ? ' · ' + s.taskTitle : '';
+        out.push({
+          id: s.id, projectId: s.projectId, color, pale: false, seconds: baseSec,
+          tip: `${p.name} · ${fmtDur(baseSec)}${task}`,
+        });
+        let remaining = s.overflowSeconds != null ? s.overflowSeconds : (s.overflowMin || 0) * 60;
+        let i = 0;
+        while (remaining > 0) {
+          const block = Math.min(25 * 60, remaining);
+          out.push({
+            id: s.id + '-ov' + i, projectId: s.projectId, color, pale: true, seconds: block,
+            tip: `${p.name} · ${fmtDur(block)} overflow${task}`,
+          });
+          remaining -= block;
+          i++;
+        }
+      });
+    return out;
+  }
+
+  const hash = (str) => {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  };
+  const fmt = (ms) => {
+    const total = Math.max(0, Math.round(ms / 1000));
+    const m = Math.floor(total / 60), s = total % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  };
+  const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------- trophies (pixel art made of coloured cubes) ---------- */
+  // Every pixel is a cube colour taken from the 16-colour palette; a trophy unlocks
+  // when, for EACH colour in the drawing, the user has at least that many cubes.
+
+  const lifetimeCubes = () => S.sessions.filter((s) => !s.partial).length;
+
+  /* ---------- cube economy: one cube = one pixel, spent on the pinned quest ---------- */
+  const trophy = (id) => TROPHIES.find((t) => t.id === id);
+  const trophyCells = (t) => t.art.reduce((n, row) => n + [...row].filter((ch) => ch !== '.').length, 0);
+  const spent = () => Object.values(S.filled || {}).reduce((a, b) => a + b, 0);
+  const balance = () => Math.max(0, lifetimeCubes() - spent());
+  const filledOf = (t) => Math.min(S.filled[t.id] || 0, trophyCells(t));
+  function pourInto(t) {                       // spend every free cube on this drawing
+    const need = trophyCells(t);
+    let f = filledOf(t);
+    while (balance() > 0 && f < need) { f++; S.filled[t.id] = f; }
+    if (S.filled[t.id] === undefined) S.filled[t.id] = 0;
+  }
+  function pinTrophy(id) {
+    S.quest = (S.quest === id) ? null : id;
+    if (S.quest) pourInto(trophy(S.quest));
+    save(); panelsDirty = true; render();
+  }
+  function spendOnQuest() {                    // a finished pomodoro feeds the pinned drawing
+    if (!S.quest) return;
+    const t = trophy(S.quest);
+    if (!t) return;
+    const need = trophyCells(t);
+    if ((S.filled[t.id] || 0) < need) S.filled[t.id] = (S.filled[t.id] || 0) + 1;
+  }
+  function applyGamification() {
+    document.querySelectorAll('[data-gamif]').forEach((el) => { el.hidden = !S.settings.gamification; });
+  }
+
+  function cubesByColour() {
+    const out = {};
+    const byHex = {};
+    PALETTE.forEach((p) => { byHex[p.color.toLowerCase()] = p.id; });
+    S.sessions.filter((s) => !s.partial).forEach((s) => {
+      const hex = (proj(s.projectId).color || DEFAULT_COLOR).toLowerCase();
+      const pid = byHex[hex];
+      if (pid) out[pid] = (out[pid] || 0) + 1;
+    });
+    return out;
+  }
+
+  function trophyNeeds(t) {
+    const need = {};
+    t.art.forEach((row) => [...row].forEach((ch) => {
+      if (ch === '.') return;
+      const pid = t.map[ch];
+      need[pid] = (need[pid] || 0) + 1;
+    }));
+    return need;
+  }
+
+  /* ---------- cube physics (little 2D gravity sim, deterministic) ---------- */
+  function simulatePile(cubes, fieldW, fieldH) {
+    const SIZE = 16, R = 9, PAD = 8;           // R: collision radius, a touch over half a side
+    const FLOOR = Math.max(R + PAD, fieldH - SIZE / 2 - 6);
+    const g = 2600, dt = 1 / 120, STEPS = 380;
+    // the drop zone is a tray: the whole field on narrow screens, ~420 px on desktop,
+    // so a day's worth of cubes actually piles up instead of lining the floor
+    const ZONE = Math.min(fieldW, 420);
+    const span = Math.max(1, ZONE - 2 * (PAD + R));
+    const bodies = cubes.map((c, i) => {
+      const h = hash(c.id);
+      const r1 = (h % 1000) / 1000;
+      const r2 = ((h >>> 10) % 1000) / 1000;
+      // triangular distribution: lands anywhere, mostly near the middle, so a heap can form
+      const rnd = (r1 + r2) / 2;
+      return {
+        x: PAD + R + rnd * span,
+        y: -SIZE - ((i * 47) % 170) - r1 * 40,   // fall from above, staggered
+        vx: 0, vy: 0,
+      };
+    });
+    for (let s = 0; s < STEPS; s++) {
+      for (const b of bodies) {
+        b.vy += g * dt;
+        b.y += b.vy * dt;
+        b.x += b.vx * dt;
+        if (b.x < R + PAD) { b.x = R + PAD; b.vx = 0; }
+        if (b.x > ZONE - R - PAD) { b.x = ZONE - R - PAD; b.vx = 0; }
+        if (b.y > FLOOR) {
+          b.y = FLOOR;
+          b.vy = b.vy > 130 ? -b.vy * 0.22 : 0;   // a small bounce, then rest
+          b.vx *= 0.55;                            // friction on the floor
+        }
+      }
+      for (let it = 0; it < 4; it++) {
+        for (let i = 0; i < bodies.length; i++) {
+          for (let j = i + 1; j < bodies.length; j++) {
+            const a = bodies[i], b = bodies[j];
+            let dx = b.x - a.x, dy = b.y - a.y;
+            const min = 2 * R;
+            const d2 = dx * dx + dy * dy;
+            if (d2 >= min * min) continue;
+            let d = Math.sqrt(d2);
+            if (d < 0.01) { dx = 0.01; d = 0.01; }
+            const nx = dx / d, ny = dy / d;
+            const push = (min - d) / 2;
+            a.x -= nx * push; a.y -= ny * push;
+            b.x += nx * push; b.y += ny * push;
+            const va = a.vx * nx + a.vy * ny;      // a moving toward b
+            if (va > 0) { a.vx -= nx * va; a.vy -= ny * va; }
+            const vb = b.vx * nx + b.vy * ny;      // b moving toward a
+            if (vb < 0) { b.vx -= nx * vb; b.vy -= ny * vb; }
+          }
+        }
+      }
+    }
+    return bodies.map((b, i) => {
+      const h = hash(cubes[i].id);
+      return {
+        x: Math.min(Math.max(b.x - SIZE / 2, 0), Math.max(0, fieldW - SIZE)),
+        y: Math.min(Math.max(b.y - SIZE / 2, 0), Math.max(0, fieldH - SIZE)),
+        r: ((h >>> 11) % 31) - 15,
+      };
+    });
+  }
+
+  /* ---------- sound / notify ---------- */
+  function beep() {
+    if (!S.settings.sound) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = new AC();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = 620;
+      g.gain.setValueAtTime(0.0001, ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.18, ac.currentTime + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.9);
+      o.connect(g).connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + 1);
+    } catch {}
+  }
+  function notify(title, body) {
+    try {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body, silent: !S.settings.sound });
+      }
+    } catch {}
+  }
+
+  /* ---------- recording ---------- */
+  function activeTask() {
+    return S.tasks.find((t) => t.id === S.activeTaskId) || null;
+  }
+  function activeProjectId() {
+    const task = activeTask();
+    return task ? (task.projectId || 'none') : 'none';
+  }
+
+  function recordFocus(seconds, partial) {
+    const task = activeTask();
+    const pid = activeProjectId();
+    const session = {
+      id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      ts: Date.now(),
+      projectId: pid,
+      color: proj(pid).color,
+      taskTitle: task ? task.title : null,
+      seconds: Math.max(1, Math.round(seconds)),
+      minutes: Math.max(1, Math.round(seconds / 60)),
+      overflowSeconds: 0,
+      overflowMin: 0,
+      partial: !!partial,
+    };
+    S.sessions.push(session);
+    if (S.sessions.length === 1) requestPersist();
+    if (!partial) spendOnQuest();
+    save();
+    panelsDirty = true;
+    return session;
+  }
+
+  /* ---------- timer loop ---------- */
+  function startLoop() {
+    stopLoop();
+    lastTick = Date.now();
+    window.__t = setInterval(tick, 250);
+  }
+  function stopLoop() {
+    if (window.__t) { clearInterval(window.__t); window.__t = null; }
+  }
+
+  function tick() {
+    const now = Date.now();
+    const dt = (now - lastTick) * speed;
+    lastTick = now;
+
+    if (status === 'running') {
+      remainingMs -= dt;
+      elapsedMs += dt;
+      if (remainingMs <= 0) {
+        const over = -remainingMs;
+        remainingMs = 0;
+        if (mode === 'focus') {
+          overflowMs = over;
+          onFocusZero();
+        } else {
+          onBreakZero();   // a break ends straight into focus — never into overflow
+          return;
+        }
+      }
+    } else if (status === 'overflow') {
+      overflowMs += dt;
+      elapsedMs += dt;
+      if (overflowSessionId) {
+        const sess = S.sessions.find((s) => s.id === overflowSessionId);
+        if (sess) {
+          const secs = Math.floor(overflowMs / 1000);
+          const before = Math.ceil((sess.overflowSeconds || 0) / 1500);
+          sess.overflowSeconds = Math.max(secs, sess.overflowSeconds || 0);
+          sess.overflowMin = Math.floor(sess.overflowSeconds / 60);
+          const after = Math.ceil((sess.overflowSeconds || 0) / 1500);
+          if (after !== before) { panelsDirty = true; save(); }
+        }
+      }
+    }
+    render();
+  }
+
+  function onFocusZero() {
+    beep();
+    const session = recordFocus(durationMs('focus') / 1000, false);
+    S.cycle = (S.cycle || 0) + 1;
+    pendingDrop = session.id;
+    save();
+
+    if (S.settings.overflowOn) {
+      status = 'overflow';
+      overflowSessionId = session.id;
+      notify('Focus session done', 'Keep going as long as it flows, or take the break.');
+      panelsDirty = true;
+      render();
+    } else {
+      notify('Focus session done', 'Break time.');
+      overflowSessionId = null;
+      setMode(nextBreakMode());
+      if (S.settings.autoBreak) start();
+    }
+  }
+
+  function onBreakZero() {
+    beep();
+    if (mode === 'long') { S.cycle = 0; save(); }
+    notify(mode === 'long' ? 'Long break over' : 'Break over', 'Back to work when you are ready.');
+    overflowSessionId = null;
+    setMode('focus');
+    if (S.settings.autoFocus) start();
+  }
+
+  const nextBreakMode = () => (S.cycle > 0 && S.cycle % S.settings.cycles === 0 ? 'long' : 'short');
+
+  function setMode(next) {
+    mode = next;
+    status = 'idle';
+    remainingMs = durationMs(mode);
+    elapsedMs = 0;
+    overflowMs = 0;
+    overflowSessionId = null;
+    stopLoop();
+    render();
+  }
+
+  function start() {
+    if (status === 'overflow') { leaveOverflow(); return; }
+    if (status === 'idle' || status === 'paused') {
+      status = 'running';
+      startLoop();
+      try {
+        if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+      } catch {}
+    } else if (status === 'running') {
+      status = 'paused';
+    }
+    render();
+  }
+
+  function leavePartial() {
+    if ((status === 'running' || status === 'paused') && elapsedMs > 5000 && mode === 'focus') {
+      recordFocus(elapsedMs / 1000, true);
+    }
+  }
+
+  function leaveOverflow() {
+    if (mode === 'focus' && overflowSessionId) {
+      const sess = S.sessions.find((s) => s.id === overflowSessionId);
+      if (sess) {
+        sess.overflowSeconds = Math.max(Math.floor(overflowMs / 1000), sess.overflowSeconds || 0);
+        sess.overflowMin = Math.floor(sess.overflowSeconds / 60);
+        if (sess.overflowSeconds > 0 && !sess.overflowDropped) {
+          sess.overflowDropped = true;
+          pendingDrop = sess.id + '-ov0';
+        }
+        save();
+      }
+    }
+    overflowSessionId = null;
+    const wasFocus = mode === 'focus';
+    setMode(wasFocus ? nextBreakMode() : 'focus');
+    const auto = wasFocus ? S.settings.autoBreak : S.settings.autoFocus;
+    if (auto) start();
+  }
+
+  function skip() {
+    leavePartial();
+    overflowSessionId = null;
+    if (mode === 'focus') {
+      setMode(nextBreakMode());
+      if (S.settings.autoBreak) start();
+    } else {
+      setMode('focus');
+      if (S.settings.autoFocus) start();
+    }
+  }
+
+  function resetTimer() {
+    leavePartial();
+    overflowSessionId = null;
+    setMode(mode);
+  }
+
+  function switchMode(next) {
+    if (next === mode) return;
+    leavePartial();
+    overflowSessionId = null;
+    setMode(next);
+  }
+
+  /* ---------- render: timer ---------- */
+  function renderTimer() {
+    const clock = $('#clock');
+    if (status === 'overflow') {
+      clock.textContent = '+' + fmt(overflowMs);
+      clock.classList.add('is-overflow');
+    } else {
+      clock.textContent = fmt(remainingMs);
+      clock.classList.remove('is-overflow');
+    }
+
+    const tag = $('#clockTag');
+    if (status === 'overflow') {
+      tag.textContent = 'overflow · counted';
+      tag.classList.add('is-overflow');
+    } else {
+      const names = { focus: 'focus', short: 'short break', long: 'long break' };
+      tag.textContent = names[mode] + ' · ' + S.settings[mode] + ' min';
+      tag.classList.remove('is-overflow');
+    }
+
+    const stateLine = $('#stateLine');
+    stateLine.classList.toggle('is-overflow', status === 'overflow');
+    const texts = {
+      idle: { focus: 'Ready when you are.', short: 'Short break — step away from the screen.', long: 'Long break — you earned it.' },
+      running: { focus: 'Focusing — stay on one thing.', short: 'Break — step away.', long: 'Long break — rest properly.' },
+      paused: { focus: 'Paused.', short: 'Paused.', long: 'Paused.' },
+      overflow: { focus: 'Session saved, overflow counted — keep going while it flows, or take the break.' },
+    };
+    stateLine.textContent = texts[status][mode];
+
+    document.querySelectorAll('.mode').forEach((b) => {
+      const on = b.dataset.mode === mode;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    const dots = [];
+    for (let i = 0; i < S.settings.cycles; i++) {
+      dots.push('<span class="cycle-dot' + (i < S.cycle ? ' is-done' : '') + '"></span>');
+    }
+    $('#cycles').innerHTML = dots.join('');
+
+    const main = $('#btnMain');
+    const labels = {
+      idle: mode === 'focus' ? 'Start' : (mode === 'short' ? 'Start break' : 'Start long break'),
+      running: 'Pause',
+      paused: 'Resume',
+      overflow: 'Take the break',
+    };
+    main.textContent = labels[status];
+
+    const task = activeTask();
+    $('#currentTask').textContent = task ? task.title : 'no task selected';
+    $('#currentProject').textContent = task ? '· ' + proj(task.projectId).name : '';
+  }
+
+  /* ---------- render: panels (tasks, stats, cubes) ---------- */
+  function renderPanels() {
+    const list = $('#taskList');
+    if (!S.tasks.length) {
+      list.innerHTML = '<li class="task-empty">No tasks yet — add one above.</li>';
+    } else {
+      list.innerHTML = S.tasks.map((t) => {
+        const p = proj(t.projectId || 'none');
+        return `
+        <li class="task${t.done ? ' is-done' : ''}${t.id === S.activeTaskId ? ' is-active' : ''}" data-id="${t.id}">
+          <button class="task-check" type="button" aria-label="${t.done ? 'Mark not done' : 'Mark done'}">${t.done ? '✓' : ''}</button>
+          <button class="task-title" type="button" title="Use this task">${escapeHtml(t.title)}</button>
+          <span class="task-meta">
+            <span class="task-est">
+              <button class="est-btn" type="button" data-act="dec" aria-label="Fewer pomodoros">−</button>
+              <span>${t.estimate} × ${S.settings.focus} min</span>
+              <button class="est-btn" type="button" data-act="inc" aria-label="More pomodoros">+</button>
+            </span>
+            <select class="task-project" style="--c:${p.color}" aria-label="Project for ${escapeHtml(t.title)}">
+              ${S.projects.map((pp) => `<option value="${pp.id}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
+            </select>
+          </span>
+        </li>`;
+      }).join('');
+    }
+
+    const open = S.tasks.filter((t) => !t.done);
+    const est = open.reduce((a, t) => a + t.estimate, 0);
+    if (!est) {
+      $('#finishAt').textContent = 'finish ~ —';
+    } else {
+      const f = S.settings.focus, s = S.settings.short;
+      const mins = est * f + Math.max(0, est - 1) * s;
+      const d = new Date(Date.now() + mins * 60000);
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      $('#finishAt').textContent = `${est} × ${f} min · finish ~ ${hh}:${mm}`;
+    }
+
+    $('#statMinutes').textContent = todayMinutes();
+    $('#statSessions').textContent = todaySessions().filter((s) => !s.partial).length;
+    $('#statStreak').textContent = streak();
+
+    const rows = [];
+    for (let i = -6; i <= 0; i++) {
+      const k = dayKey(dayStart(i));
+      const mins = Math.round(
+        S.sessions.filter((s) => dayKey(s.ts) === k).reduce((a, s) => a + sessionSeconds(s), 0) / 60
+      );
+      rows.push({ key: k, mins, today: i === 0 });
+    }
+    const max = Math.max(1, ...rows.map((r) => r.mins));
+    const days = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+    $('#bars').innerHTML = rows.map((r) => {
+      const h = Math.max(2, Math.round((r.mins / max) * 56));
+      const d = new Date(r.key + 'T12:00:00');
+      return `<div class="bar-col" title="${r.key}: ${r.mins} min">
+        <div class="bar${r.today ? ' is-today' : ''}" style="height:${h}px"></div>
+        <span class="bar-day">${days[d.getDay()]}</span>
+      </div>`;
+    }).join('');
+
+    renderProjects();
+    renderCubes();
+    renderLegend();
+    renderTrophies();
+  }
+
+  function trophyCard(t) {
+    const need = trophyCells(t);
+    const filled = filledOf(t);
+    const unlocked = filled >= need;
+    const pinned = S.quest === t.id;
+    let idx = 0;
+    const cells = t.art.map((row) => [...row].map((ch) => {
+      if (ch === '.') return '<span class="px is-void"></span>';
+      const pid = t.map[ch];
+      const on = idx++ < filled;
+      return `<span class="px${on ? '' : ' is-empty'}" style="--c:${palColor(pid)}"></span>`;
+    }).join('')).join('');
+    const pct = Math.round((filled / need) * 100);
+    const hero = t.theme === 'hero';
+    const stageW = hero ? 330 : 190, stageH = hero ? 280 : 150;
+    const byW = stageW / (t.art[0].length + (t.art[0].length - 1) / 8);
+    const byH = stageH / (t.art.length + (t.art.length - 1) / 8);
+    const cell = Math.min(27, Math.floor(Math.min(byW, byH) * 100) / 100);
+    const gap = Math.max(0.3, Math.round(cell / 14 * 100) / 100), rad = cell >= 6 ? 2 : 0;
+    const state = unlocked ? 'unlocked' : (pinned ? 'collecting · ' + pct + '%' : pct + '% collected');
+    const action = unlocked ? '' :
+      `<button class="btn small pin${pinned ? ' is-on' : ''}" data-pin="${t.id}" type="button">${pinned ? 'Stop' : 'Collect'}</button>`;
+    return `<article class="trophy${unlocked ? ' is-unlocked' : ' is-locked'}${pinned ? ' is-pinned' : ''}">
+      <div class="trophy-stage"><div class="trophy-art" style="--cols:${t.art[0].length};--cell:${cell}px;--gap:${gap}px;--rad:${rad}px">${cells}</div></div>
+      <div class="trophy-meta">
+        <strong>${t.name}</strong>
+        <span class="eyebrow">${state}</span>
+        <div class="trophy-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
+        <div class="trophy-needs"><span class="need${unlocked ? ' is-met' : ''}">${filled}/${need} cubes${unlocked ? '' : ' · ' + pct + '%'}</span></div>
+        ${action}
+      </div>
+    </article>`;
+  }
+
+  function renderThemeFilter() {
+    const cur = S.ui.trophyTheme || 'all';
+    const all = [{ id: 'all', name: 'All' }].concat(THEMES);
+    $('#themeFilter').innerHTML = all.map((th) => {
+      const n = th.id === 'all' ? TROPHIES.length : TROPHIES.filter((t) => t.theme === th.id).length;
+      return `<button class="chip${cur === th.id ? ' is-on' : ''}" data-theme="${th.id}" type="button">${th.name} <i>${n}</i></button>`;
+    }).join('');
+  }
+
+  function renderTrophies() {
+    const total = lifetimeCubes();
+    const cur = S.ui.trophyTheme || 'all';
+    renderThemeFilter();
+    const themes = THEMES.filter((th) => cur === 'all' || th.id === cur);
+    $('#trophyGrid').innerHTML = themes.map((th) => {
+      const list = TROPHIES.filter((t) => t.theme === th.id);
+      const done = list.filter((t) => filledOf(t) >= trophyCells(t)).length;
+      return `<section class="trophy-theme">
+        <h3>${th.name} <span class="eyebrow">${done}/${list.length} collected</span></h3>
+        <div class="trophy-grid${th.id === 'hero' ? ' is-hero' : ''}">${list.map(trophyCard).join('')}</div>
+      </section>`;
+    }).join('');
+    const won = TROPHIES.filter((t) => filledOf(t) >= trophyCells(t)).length;
+    $('#trophySummary').textContent = `${total} cubes stacked · ${balance()} to spend · ${won} of ${TROPHIES.length} trophies`;
+  }
+
+  function renderProjects() {
+    $('#projList').innerHTML = S.projects.map((p) => `
+      <li class="proj-row" data-id="${p.id}">
+        <input class="proj-color" type="color" value="${p.color}" aria-label="Colour for ${escapeHtml(p.name)}"${p.locked ? ' disabled' : ''}>
+        <input class="proj-name" type="text" value="${escapeHtml(p.name)}" maxlength="20"${p.locked ? ' disabled' : ''}>
+        ${p.locked
+          ? '<span class="eyebrow">default</span>'
+          : '<button class="proj-del" type="button" aria-label="Delete project">×</button>'}
+      </li>`).join('');
+    $('#projPalette').innerHTML = PALETTE.map((p) =>
+      `<button class="proj-swatch${p.color === newProjColor ? ' is-on' : ''}" type="button" data-color="${p.color}" style="--c:${p.color}" aria-label="${p.name}" title="${p.name}"></button>`
+    ).join('');
+  }
+
+  function renderCubeField() {
+    const field = $('#cubeField');
+    const cubes = todayCubes();
+    const grid = !!S.arranged;
+    const animate = animateCubes;
+    animateCubes = false;
+    field.dataset.mode = grid ? 'grid' : 'pile';
+
+    let pile = null;
+    if (!grid) {
+      const w = field.clientWidth || 600;
+      const h = field.clientHeight || 150;
+      pile = simulatePile(cubes, w, h);
+    }
+
+    field.innerHTML = cubes.map((c, i) => {
+      let style = `--c:${c.color}`;
+      if (!grid) style += `;--x:${pile[i].x.toFixed(1)}px;--y:${pile[i].y.toFixed(1)}px;--r:${pile[i].r}deg`;
+      return `<span class="cube${c.pale ? ' is-pale' : ''}" data-id="${c.id}" data-tip="${escapeHtml(c.tip)}" style="${style}"></span>`;
+    }).join('');
+
+    // a cube that just arrived falls from the clock
+    if (pendingDrop) {
+      const el = field.querySelector('.cube[data-id="' + pendingDrop + '"]');
+      const clock = $('#clock');
+      pendingDrop = null;
+      if (el && clock && !reducedMotion()) {
+        const t = el.getBoundingClientRect();
+        const c = clock.getBoundingClientRect();
+        const dx = (c.left + c.width / 2) - (t.left + t.width / 2);
+        const dy = (c.top + c.height / 2) - (t.top + t.height / 2);
+        el.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(2.6) rotate(-30deg)`, opacity: 0.15 },
+            { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+          ],
+          { duration: 800, easing: 'cubic-bezier(.2,.85,.25,1)' }
+        );
+      }
+    }
+
+    // arranging: cubes slide into rows in completion order
+    if (grid && animate && !reducedMotion()) {
+      Array.from(field.children).forEach((el, i) => {
+        el.animate(
+          [
+            { transform: 'scale(.4) rotate(-12deg)', opacity: 0.2 },
+            { transform: 'none', opacity: 1 },
+          ],
+          { duration: 340, delay: i * 22, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }
+        );
+      });
+    }
+  }
+
+  function renderCubes() {
+    const cubes = todayCubes();
+    const sig = cubes.map((c) => c.id).join(',') + '|' + (S.arranged ? 'grid' : 'pile');
+    if (sig !== lastCubeSig || pendingDrop || animateCubes) {
+      lastCubeSig = sig;
+      renderCubeField();
+    }
+
+    const solid = cubes.filter((c) => !c.pale).length;
+    const pale = cubes.length - solid;
+    $('#cubeSummary').textContent = `${solid} pomodoro${solid === 1 ? '' : 's'}${pale ? ' · ' + pale + ' overflow cube' + (pale === 1 ? '' : 's') : ''} · ${todayMinutes()} min`;
+
+    const btn = $('#btnArrange');
+    btn.textContent = S.arranged ? 'Scatter' : 'Arrange';
+    btn.title = S.arranged ? 'Back to a loose pile' : 'Sort in completion order, GitHub-style rows';
+  }
+
+  function renderLegend() {
+    const cubes = todayCubes();
+    const items = S.projects.map((p) => {
+      const n = cubes.filter((c) => !c.pale && c.projectId === p.id).length;
+      return `<span class="legend-item${n ? '' : ' is-zero'}"><i style="--c:${p.color}"></i>${escapeHtml(p.name)}${n ? ' ×' + n : ''}</span>`;
+    }).join('');
+    const pale = S.projects.slice(1, 4).map((p) => `<i class="is-pale" style="--c:${p.color}"></i>`).join('');
+    $('#cubeLegend').innerHTML = items +
+      `<span class="legend-item">${pale}overflow (same project colour, paler)</span>`;
+  }
+
+  function render() {
+    renderTimer();
+    if (panelsDirty) {
+      panelsDirty = false;
+      renderPanels();
+    } else if (pendingDrop || animateCubes) {
+      renderCubes();
+    }
+  }
+
+  /* ---------- actions ---------- */
+  function toggleArrange() {
+    S.arranged = !S.arranged;
+    animateCubes = S.arranged;
+    save();
+    panelsDirty = true;
+    lastCubeSig = '';
+    render();
+  }
+  function toggleTheme() {
+    S.ui.theme = S.ui.theme === 'dark' ? 'light' : 'dark';
+    save(); applyTheme();
+  }
+  function toggleSettings() {
+    const d = $('#settingsDetails');
+    d.open = !d.open;
+    if (d.open) d.scrollIntoView({ block: 'nearest' });
+  }
+  function openShortcuts() {
+    const d = $('#shortcuts');
+    if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+  }
+
+  /* ---------- scorecard (drawn locally, no network) ---------- */
+  function drawArtProgress(ctx, art, x0, y0, cell, map, filled, colorOff) {
+    let idx = 0;
+    art.forEach((row, r) => {
+      [...row].forEach((ch, c) => {
+        if (ch === '.') return;
+        const pid = map[ch];
+        const x = x0 + c * cell, y = y0 + r * cell;
+        if (idx++ < filled) {
+          ctx.fillStyle = palColor(pid);
+          ctx.fillRect(x, y, Math.max(1, cell - 1), Math.max(1, cell - 1));
+        } else {
+          ctx.strokeStyle = colorOff;
+          ctx.lineWidth = 1.5;
+          const sw = Math.max(1, cell - 2.5);
+          ctx.strokeRect(x + Math.max(0, (cell - sw) / 2), y + Math.max(0, (cell - sw) / 2), sw, sw);
+        }
+      });
+    });
+  }
+
+  function drawScorecard() {
+    const W = 1200, H = 630;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    const total = lifetimeCubes();
+
+    ctx.fillStyle = '#f5f1e8'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#e2dacb'; ctx.lineWidth = 2; ctx.strokeRect(28, 28, W - 56, H - 56);
+
+    ctx.fillStyle = '#231f19'; ctx.font = '400 54px Georgia, serif';
+    ctx.fillText('cadence', 80, 122);
+    ctx.fillStyle = '#a63d28'; ctx.font = 'italic 400 26px Georgia, serif';
+    ctx.fillText('one task at a time', 82, 160);
+
+    ctx.fillStyle = '#231f19'; ctx.font = '400 150px ui-monospace, Menlo, monospace';
+    ctx.fillText(String(total), 76, 352);
+    ctx.fillStyle = '#786f62'; ctx.font = '600 20px ui-monospace, Menlo, monospace';
+    ctx.fillText('CUBES STACKED', 82, 396);
+
+    ctx.fillStyle = '#231f19'; ctx.font = '400 26px Helvetica, Arial, sans-serif';
+    ctx.fillText(`${streak()}-day streak · ${todayMinutes()} min focused today`, 82, 456);
+
+    let x = 640;
+    const baseline = 330;
+    [...TROPHIES].sort((a, b) => (filledOf(b) / trophyCells(b)) - (filledOf(a) / trophyCells(a))).slice(0, 3).forEach((t) => {
+      const filled = filledOf(t);
+      const unlocked = filled >= trophyCells(t);
+      const cell = Math.max(1.5, Math.min(14, Math.floor(110 / t.art.length * 100) / 100));
+      const top = baseline - t.art.length * cell;
+      drawArtProgress(ctx, t.art, x, top, cell, t.map, filled, '#c9c0ae');
+      ctx.fillStyle = unlocked ? '#231f19' : '#786f62';
+      ctx.font = '400 18px ui-monospace, Menlo, monospace';
+      ctx.fillText(`${t.name} ${unlocked ? 'unlocked' : filled + '/' + trophyCells(t)}`, x, baseline + 30);
+      x += 165;
+    });
+    const wonAll = TROPHIES.filter((t) => filledOf(t) >= trophyCells(t)).length;
+    ctx.font = '400 20px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = '#786f62';
+    ctx.fillText(`${wonAll}/${TROPHIES.length} trophies`, 640, 400);
+
+    ctx.fillStyle = '#786f62'; ctx.font = '400 20px ui-monospace, Menlo, monospace';
+    ctx.fillText('#Cadencers', 82, 560);
+    const d = new Date();
+    const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    ctx.fillText(today, 1010, 560);
+
+    return c.toDataURL('image/png');
+  }
+
+  $('#shareBtn').addEventListener('click', () => {
+    const url = drawScorecard();
+    $('#scoreImg').src = url;
+    $('#scoreDl').href = url;
+    $('#shareDlg').showModal();
+  });
+
+  /* ---------- events ---------- */
+  $('#btnMain').addEventListener('click', start);
+  $('#btnSkip').addEventListener('click', skip);
+  $('#btnReset').addEventListener('click', resetTimer);
+  $('#btnArrange').addEventListener('click', toggleArrange);
+  $('#shortcutsBtn').addEventListener('click', openShortcuts);
+
+  document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => switchMode(b.dataset.mode)));
+
+  $('#taskForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#taskInput');
+    const title = input.value.trim();
+    if (!title) return;
+    const id = Date.now();
+    S.tasks.push({ id, title, estimate: 1, done: false, projectId: 'none' });
+    if (!S.activeTaskId) S.activeTaskId = id;
+    input.value = '';
+    save(); panelsDirty = true; render();
+  });
+
+  $('#taskList').addEventListener('click', (e) => {
+    const li = e.target.closest('.task');
+    if (!li) return;
+    const id = Number(li.dataset.id);
+    const task = S.tasks.find((t) => t.id === id);
+    if (!task) return;
+    if (e.target.closest('.task-check')) {
+      task.done = !task.done;
+      if (task.done && S.activeTaskId === id) {
+        S.activeTaskId = (S.tasks.find((t) => !t.done) || {}).id || null;
+      }
+    } else if (e.target.closest('.task-title')) {
+      S.activeTaskId = id;
+    } else if (e.target.closest('.est-btn')) {
+      const act = e.target.closest('.est-btn').dataset.act;
+      task.estimate = Math.min(12, Math.max(1, task.estimate + (act === 'inc' ? 1 : -1)));
+    } else return;
+    save(); panelsDirty = true; render();
+  });
+
+  $('#taskList').addEventListener('change', (e) => {
+    const sel = e.target.closest('.task-project');
+    if (!sel) return;
+    const li = sel.closest('.task');
+    const task = S.tasks.find((t) => t.id === Number(li.dataset.id));
+    if (!task) return;
+    task.projectId = sel.value;
+    save(); panelsDirty = true; render();
+  });
+
+  /* projects */
+  $('#projPalette').addEventListener('click', (e) => {
+    const sw = e.target.closest('.proj-swatch');
+    if (!sw) return;
+    newProjColor = sw.dataset.color;
+    renderProjects();
+  });
+
+  $('#projForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = $('#projName');
+    const name = input.value.trim();
+    if (!name) return;
+    if (S.projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) return;
+    S.projects.push({ id: 'p' + Date.now().toString(36), name, color: newProjColor });
+    newProjColor = PALETTE[S.projects.length % PALETTE.length].color;
+    input.value = '';
+    save(); panelsDirty = true; render();
+  });
+
+  $('#projList').addEventListener('change', (e) => {
+    const row = e.target.closest('.proj-row');
+    if (!row) return;
+    const project = S.projects.find((p) => p.id === row.dataset.id);
+    if (!project || project.locked) return;
+    if (e.target.classList.contains('proj-name')) {
+      const name = e.target.value.trim();
+      project.name = name || project.name;
+    } else if (e.target.classList.contains('proj-color')) {
+      project.color = nearestPaletteColor(e.target.value);
+      e.target.value = project.color;
+    } else return;
+    lastCubeSig = '';
+    save(); panelsDirty = true; render();
+  });
+
+  $('#projList').addEventListener('click', (e) => {
+    const del = e.target.closest('.proj-del');
+    if (!del) return;
+    const row = del.closest('.proj-row');
+    const project = S.projects.find((p) => p.id === row.dataset.id);
+    if (!project || project.locked) return;
+    S.projects = S.projects.filter((p) => p.id !== project.id);
+    S.tasks.forEach((t) => { if (t.projectId === project.id) t.projectId = 'none'; });
+    save(); panelsDirty = true; render();
+  });
+
+  /* settings */
+  const bindNumber = (id, key) => {
+    $(id).addEventListener('change', (e) => {
+      const v = Math.min(Number(e.target.max), Math.max(Number(e.target.min), Number(e.target.value) || S.settings[key]));
+      e.target.value = v;
+      S.settings[key] = v;
+      if (status === 'idle' && ((key === 'focus' && mode === 'focus') || (key === 'short' && mode === 'short') || (key === 'long' && mode === 'long'))) {
+        remainingMs = durationMs(mode);
+      }
+      lastCubeSig = '';
+      save(); panelsDirty = true; render();
+    });
+  };
+  bindNumber('#setFocus', 'focus');
+  bindNumber('#setShort', 'short');
+  bindNumber('#setLong', 'long');
+  bindNumber('#setCycles', 'cycles');
+
+  const bindCheck = (id, key) => {
+    $(id).addEventListener('change', (e) => { S.settings[key] = e.target.checked; save(); });
+  };
+  bindCheck('#setAutoBreak', 'autoBreak');
+  bindCheck('#setAutoFocus', 'autoFocus');
+  bindCheck('#setOverflow', 'overflowOn');
+  bindCheck('#setSound', 'sound');
+  $('#setGamification').addEventListener('change', (e) => {
+    S.settings.gamification = e.target.checked; save(); applyGamification();
+  });
+  $('#trophyGrid').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-pin]');
+    if (b) pinTrophy(b.dataset.pin);
+  });
+  $('#themeFilter').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-theme]');
+    if (!c) return;
+    S.ui.trophyTheme = c.dataset.theme; save(); panelsDirty = true; render();
+  });
+
+  /* tooltip over cubes */
+  const tipEl = $('#cubeTip');
+  $('#cubeField').addEventListener('pointermove', (e) => {
+    const cube = e.target.closest('.cube');
+    if (!cube) { tipEl.hidden = true; return; }
+    tipEl.textContent = cube.dataset.tip || '';
+    tipEl.hidden = false;
+    const x = Math.min(window.innerWidth - 90, Math.max(90, e.clientX));
+    tipEl.style.left = x + 'px';
+    tipEl.style.top = (e.clientY - 6) + 'px';
+  });
+  $('#cubeField').addEventListener('pointerleave', () => { tipEl.hidden = true; });
+
+  function applyTheme() {
+    document.documentElement.dataset.theme = S.ui.theme;
+    document.documentElement.dataset.accent = S.ui.accent;
+    $('#themeBtn').textContent = S.ui.theme === 'dark' ? 'Light' : 'Dark';
+    document.querySelectorAll('.accent-swatch').forEach((sw) => sw.classList.toggle('is-on', sw.dataset.accent === S.ui.accent));
+  }
+  $('#themeBtn').addEventListener('click', toggleTheme);
+  document.querySelectorAll('.accent-swatch').forEach((sw) => sw.addEventListener('click', () => { S.ui.accent = sw.dataset.accent; save(); applyTheme(); }));
+
+
+  document.addEventListener('keydown', (e) => {
+    const dlg = $('#shortcuts');
+    if (dlg.open || $('#shareDlg').open) return;
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    if (e.key === '?') { e.preventDefault(); openShortcuts(); }
+    else if (e.code === 'Space') { e.preventDefault(); start(); }
+    else if (e.key === '1') switchMode('focus');
+    else if (e.key === '2') switchMode('short');
+    else if (e.key === '3') switchMode('long');
+    else if (e.key === 't' || e.key === 'T') { e.preventDefault(); $('#taskInput').focus(); }
+    else if (e.key === 's' || e.key === 'S') { e.preventDefault(); toggleSettings(); }
+    else if (e.key === 'a' || e.key === 'A') { e.preventDefault(); toggleArrange(); }
+    else if (e.key === 'd' || e.key === 'D') { e.preventDefault(); toggleTheme(); }
+  });
+
+  /* re-run the pile sim when the field width changes */
+  let resizeT = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeT);
+    resizeT = setTimeout(() => { lastCubeSig = ''; panelsDirty = true; render(); }, 150);
+  });
+
+  /* ---------- data: export / import / demo / erase ---------- */
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const csvCell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const download = (name, text, type) => {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
+
+  function exportJson() {
+    const payload = { app: 'cadence', version: 1, exportedAt: new Date().toISOString(), data: { ...metaOf(), sessions: S.sessions } };
+    download('cadence-backup-' + dayKey(Date.now()) + '.json', JSON.stringify(payload, null, 2), 'application/json');
+  }
+
+  function exportCsv() {
+    const head = ['date', 'startedAt', 'minutes', 'overflowMinutes', 'partial', 'project', 'task'];
+    const rows = S.sessions.map((s) => {
+      const d = new Date(s.ts);
+      const date = d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+      return [date, d.toISOString(), s.minutes || Math.round((s.seconds || 0) / 60), s.overflowMin || 0, s.partial ? 'yes' : 'no', proj(s.projectId).name, s.taskTitle || ''].map(csvCell).join(',');
+    });
+    download('cadence-sessions-' + dayKey(Date.now()) + '.csv', head.join(',') + '\n' + rows.join('\n') + '\n', 'text/csv');
+  }
+
+  async function importJson(file) {
+    let parsed;
+    try { parsed = JSON.parse(await file.text()); } catch { alert('That file is not valid JSON.'); return; }
+    const src = parsed && parsed.data ? parsed.data : parsed;
+    if (!src || typeof src !== 'object') { alert('That file does not look like a Cadence backup.'); return; }
+    if (!confirm('Replace all current Cadence data with this backup?')) return;
+    const fresh = emptyState();
+    S = {
+      ...fresh,
+      ...src,
+      settings: { ...fresh.settings, ...(src.settings || {}) },
+      ui: { ...fresh.ui, ...(src.ui || {}) },
+      projects: Array.isArray(src.projects) && src.projects.length ? src.projects : fresh.projects,
+      tasks: Array.isArray(src.tasks) ? src.tasks : [],
+      sessions: Array.isArray(src.sessions) ? src.sessions : [],
+      filled: src.filled && typeof src.filled === 'object' ? src.filled : {},
+    };
+    if (db) { await idbClear('sessions'); await idbClear('meta'); }
+    storedSessions.clear();
+    await saveNow();
+    location.reload();
+  }
+
+  async function eraseAll() {
+    if (!confirm('Erase every session, task, project and trophy progress on this device? Export a backup first if you want to keep it.')) return;
+    if (db) { await idbClear('sessions'); await idbClear('meta'); }
+    storedSessions.clear();
+    S = emptyState();
+    await saveNow();
+    location.reload();
+  }
+
+  async function loadDemo() {
+    if (!confirm('Load the demo data? It replaces what is on this device.')) return;
+    if (db) { await idbClear('sessions'); await idbClear('meta'); }
+    storedSessions.clear();
+    S = demoState();
+    await saveNow();
+    location.reload();
+  }
+
+  async function storageInfo() {
+    const line = $('#storageLine');
+    if (!line) return;
+    let txt = db ? 'stored locally in IndexedDB · no account, no server' : 'IndexedDB unavailable — this browser will not keep your data';
+    try {
+      if (navigator.storage && navigator.storage.estimate) {
+        const e = await navigator.storage.estimate();
+        const used = (e.usage || 0) / 1048576, quota = (e.quota || 0) / 1048576;
+        txt += ' · ' + used.toFixed(2) + ' MB used of ' + Math.round(quota) + ' MB';
+      }
+      if (navigator.storage && navigator.storage.persisted) {
+        txt += (await navigator.storage.persisted()) ? ' · persistent storage granted' : ' · best-effort storage — keep backups';
+      }
+    } catch {}
+    line.textContent = txt;
+  }
+
+  function requestPersist() {
+    try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(() => storageInfo()); } catch {}
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  $('#btnExport').addEventListener('click', exportJson);
+  $('#btnCsv').addEventListener('click', exportCsv);
+  $('#importFile').addEventListener('change', (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) importJson(f);
+    e.target.value = '';
+  });
+  $('#btnDemo').addEventListener('click', loadDemo);
+  $('#btnResetAll').addEventListener('click', eraseAll);
+
+  /* install prompt (Chrome / Edge offer it once the PWA criteria are met) */
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    installEvt = e;
+    const row = $('#installRow');
+    if (row) row.hidden = false;
+  });
+  $('#btnInstall').addEventListener('click', async () => {
+    if (!installEvt) return;
+    installEvt.prompt();
+    installEvt = null;
+    $('#installRow').hidden = true;
+  });
+
+  window.addEventListener('pagehide', flushSave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+
+  /* ---------- boot ---------- */
+  async function boot() {
+    await hydrate();
+    applyTheme();
+    $('#setFocus').value = S.settings.focus;
+    $('#setShort').value = S.settings.short;
+    $('#setLong').value = S.settings.long;
+    $('#setCycles').value = S.settings.cycles;
+    $('#setAutoBreak').checked = S.settings.autoBreak;
+    $('#setAutoFocus').checked = S.settings.autoFocus;
+    $('#setOverflow').checked = S.settings.overflowOn;
+    $('#setSound').checked = S.settings.sound;
+    $('#setGamification').checked = S.settings.gamification;
+    applyGamification();
+    remainingMs = durationMs(mode);
+    panelsDirty = true;
+    render();
+    storageInfo();
+    if (S.sessions.length) requestPersist();
+    registerServiceWorker();
+  }
+  boot();
+})();
