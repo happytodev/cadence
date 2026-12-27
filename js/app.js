@@ -60,7 +60,7 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   /* ---------- storage: IndexedDB, local-first (SPEC §9) ---------- */
   const DB_NAME = 'cadence';
-  const DB_VERSION = 1;
+  const DB_VERSION = 2;
   let db = null;
 
   function openDb() {
@@ -71,6 +71,7 @@ import { THEMES, TROPHIES } from './trophies.js';
         const d = req.result;
         if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
         if (!d.objectStoreNames.contains('sessions')) d.createObjectStore('sessions', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('outbox')) d.createObjectStore('outbox', { keyPath: 'id' });
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -94,7 +95,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   });
 
   const emptyState = () => ({
-    settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true },
+    settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true, shareCounts: false },
     quest: null,
     filled: {},
     projects: [{ id: 'none', name: 'No project', color: palColor('smoke'), locked: true }],
@@ -192,7 +193,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       s(0, 'wispr'), s(0, 'blogr', 12), s(0, 'wispr'),
     ];
     return {
-      settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true },
+      settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true, shareCounts: false },
       quest: 'cat',
       filled: { sprout: 11, cat: 10 },
       projects: demoProjects,
@@ -468,7 +469,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     };
     S.sessions.push(session);
     if (S.sessions.length === 1) requestPersist();
-    if (!partial) spendOnQuest();
+    if (!partial) { spendOnQuest(); if (S.settings.shareCounts) queuePing(session); }
     save();
     panelsDirty = true;
     return session;
@@ -728,6 +729,13 @@ import { THEMES, TROPHIES } from './trophies.js';
     $('#statMinutes').textContent = todayMinutes();
     $('#statSessions').textContent = todaySessions().filter((s) => !s.partial).length;
     $('#statStreak').textContent = streak();
+    const life = $('#statLife');
+    if (life) {
+      const total = S.sessions.filter((s) => !s.partial).length;
+      life.textContent = total
+        ? `${total} pomodoro${total === 1 ? '' : 's'} since ${sinceLabel()} · ${Math.round(totalMinutes() / 60)} h focused`
+        : 'Your first pomodoro starts the count — everything stays on this device.';
+    }
 
     const rows = [];
     for (let i = -6; i <= 0; i++) {
@@ -1308,6 +1316,11 @@ import { THEMES, TROPHIES } from './trophies.js';
   $('#setGamification').addEventListener('change', (e) => {
     S.settings.gamification = e.target.checked; save(); applyGamification();
   });
+  $('#setShare').addEventListener('change', (e) => {
+    S.settings.shareCounts = e.target.checked; save();
+    if (e.target.checked) flushOutbox();
+  });
+  window.addEventListener('online', () => flushOutbox());
   $('#trophyGrid').addEventListener('click', (e) => {
     const b = e.target.closest('[data-pin]');
     if (b) pinTrophy(b.dataset.pin);
@@ -1485,6 +1498,67 @@ import { THEMES, TROPHIES } from './trophies.js';
   window.addEventListener('pagehide', flushSave);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
+  /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
+  const STATS_BASE = 'https://cadence.happyto.dev';
+  const outboxAll = () => new Promise((resolve) => {
+    if (!db) return resolve([]);
+    try {
+      const r = store('outbox', 'readonly').getAll();
+      r.onsuccess = () => resolve((r.result || []).sort((a, b) => a.ts - b.ts));
+      r.onerror = () => resolve([]);
+    } catch { resolve([]); }
+  });
+  function queuePing(session) {
+    if (!db) return;
+    const ev = {
+      id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+      ts: Date.now(),
+      v: 1,
+      pomodoros: 1,
+      minutes: Math.round(session.seconds / 60),
+      overflowMinutes: session.overflowMin || 0,
+    };
+    idbPut('outbox', ev);
+    flushOutbox();
+  }
+  let flushing = false;
+  async function flushOutbox() {
+    if (flushing || !db || !S.settings.shareCounts) return;
+    flushing = true;
+    try {
+      const pending = await outboxAll();
+      for (const ev of pending) {
+        if (Date.now() - ev.ts > 7 * 86400000) { await idbDel('outbox', ev.id); continue; }
+        try {
+          const res = await fetch(STATS_BASE + '/v1/ping', {
+            method: 'POST',
+            mode: 'cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ v: ev.v, event: ev.id, pomodoros: ev.pomodoros, minutes: ev.minutes, overflowMinutes: ev.overflowMinutes }),
+            keepalive: true,
+          });
+          if (res.ok || res.status === 409) await idbDel('outbox', ev.id);
+          else break;
+        } catch { break; }
+      }
+    } finally { flushing = false; }
+  }
+  async function loadCommunity() {
+    const el = $('#communityLine');
+    if (!el) return;
+    try {
+      const res = await fetch(STATS_BASE + '/v1/summary.json', { mode: 'cors' });
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d || typeof d.pomodoros !== 'number') return;
+      const parts = [`${Number(d.pomodoros).toLocaleString('en-US')} pomodoros stacked`];
+      if (d.hours) parts.push(`${Number(d.hours).toLocaleString('en-US')} h of focus`);
+      if (d.cadencers) parts.push(`${Number(d.cadencers).toLocaleString('en-US')} Cadencers`);
+      el.textContent = parts.join(' · ') + ' — reported by people who chose to share.';
+      el.hidden = false;
+    } catch {}
+  }
+
   /* ---------- boot ---------- */
   async function boot() {
     await hydrate();
@@ -1499,6 +1573,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     $('#setOverflow').checked = S.settings.overflowOn;
     $('#setSound').checked = S.settings.sound;
     $('#setGamification').checked = S.settings.gamification;
+    $('#setShare').checked = !!S.settings.shareCounts;
     applyGamification();
     remainingMs = durationMs(mode);
     panelsDirty = true;
@@ -1507,6 +1582,8 @@ import { THEMES, TROPHIES } from './trophies.js';
     storageInfo();
     if (S.sessions.length) requestPersist();
     registerServiceWorker();
+    flushOutbox();
+    loadCommunity();
   }
   boot();
 })();

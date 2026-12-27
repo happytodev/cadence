@@ -49,6 +49,16 @@ A service worker needs `http(s)` (not `file://`), so use the local server or the
 
 After that Cadence runs in its own window with its own icon, offline, and its data stays on the device.
 
+## Community counters (optional, opt-in)
+
+Off by default. *Settings → “Share anonymous counts with the Cadence community”* sends one
+small ping per finished pomodoro to `cadence.happyto.dev` — how many, how long, a random
+event id for de-duplication. **No identifier, no task, no project, no IP kept.** The About
+dialog then shows the community total (“N pomodoros · N h of focus — reported by people who
+chose to share”), read from `GET /v1/summary.json` with CORS. The reference server and the
+full API contract live in [`server/`](server/README.md); without it the app simply queues
+and stays silent.
+
 ## Data
 
 Everything is stored locally in IndexedDB (`cadence`: a `meta` document + one row per session), so a year of pomodoros is a few hundred kB. Cadence asks for persistent storage after the first session, shows the usage in *Settings → Data*, and lets you export a JSON backup / CSV session log and import a backup back. Erasing everything is a button there too — nothing leaves the device unless you download it.
@@ -67,6 +77,7 @@ mockup.html             the original standalone design mockup (kept for referenc
 docs/screenshot.png     screenshot used by this README
 SPEC.md                 the spec: decisions, entities, workflows, acceptance criteria
 CREDITS.md              Noto Emoji attribution (Apache 2.0) for the trophy art
+server/                 optional community counters (Cloudflare Worker + API contract)
 ```
 
 ## Roadmap

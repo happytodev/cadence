@@ -112,6 +112,7 @@
         <div><div class="stat-figure" id="statStreak">0</div><span class="stat-label">day streak</span></div>
       </div>
       <div class="bars" id="bars" aria-hidden="true"></div>
+      <p class="stats-life" id="statLife"></p>
     </section>
 
     <section class="card settings" aria-label="Settings">
@@ -128,6 +129,8 @@
             <div class="set-row"><label for="setOverflow">Overflow after focus (flow mode)</label><input id="setOverflow" type="checkbox" checked></div>
             <div class="set-row"><label for="setSound">Sound on session end</label><input id="setSound" type="checkbox" checked></div>
             <div class="set-row"><label for="setGamification">Cubes &amp; pixel-art trophies</label><input id="setGamification" type="checkbox" checked></div>
+            <div class="set-row"><label for="setShare">Share anonymous counts with the Cadence community</label><input id="setShare" type="checkbox"></div>
+            <p class="data-note">Optional, off by default. One small ping per finished pomodoro — how many, how long — to cadence.happyto.dev. No identifier, no task, no project, no IP kept.</p>
 
             <div class="set-row"><span class="eyebrow">Accent</span>
               <span class="accent-swatches" role="group" aria-label="Accent colour">
@@ -212,6 +215,7 @@
     <li><a href="https://github.com/happytodev/typhoon" target="_blank" rel="noopener">Typhoon</a> — an open-source CMS with no database</li>
     <li><a href="https://github.com/happytodev/filament-social-networks" target="_blank" rel="noopener">Filament Social Networks</a> — a Filament plugin to show your social links</li>
   </ul>
+  <p class="about-community" id="communityLine" hidden></p>
   <p class="about-fine">Source, issues and ideas: <a href="https://github.com/happytodev/cadence" target="_blank" rel="noopener">github.com/happytodev/cadence</a>. Trophy art derived from Noto Emoji (Apache 2.0) — see CREDITS.md. “Pomodoro” is a trademark of Francesco Cirillo; Cadence is not affiliated with him. No cookies, no analytics, no accounts.</p>
   <form method="dialog"><button class="btn small" type="submit" autofocus>Close</button></form>
 </dialog>
