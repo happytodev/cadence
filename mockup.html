@@ -357,11 +357,27 @@ kbd {
   gap: 12px; flex-wrap: wrap;
 }
 .trophies-head .eyebrow { display: block; margin-top: 3px; }
-.trophy-grid {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px 28px;
-  margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft);
+.theme-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.theme-filter .chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer;
+  font-family: var(--mono); font-size: 11px; letter-spacing: .02em;
 }
-.trophy-stage { height: 280px; display: flex; align-items: flex-end; justify-content: flex-start; }
+.theme-filter .chip i { font-style: normal; color: var(--muted); }
+.theme-filter .chip.is-on { border-color: var(--accent); color: var(--accent); }
+.theme-filter .chip.is-on i { color: var(--accent); }
+.trophy-theme h3 {
+  margin: 20px 0 0; font-family: var(--serif); font-weight: 400; font-size: 17px;
+  display: flex; align-items: baseline; gap: 8px;
+}
+.trophy-theme h3 .eyebrow { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: .1em; }
+.trophy-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px 18px;
+  margin-top: 10px;
+}
+.trophy-grid.is-hero { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 22px 28px; }
+.trophy-stage { height: 150px; display: flex; align-items: flex-end; justify-content: flex-start; }
+.trophy-grid.is-hero .trophy-stage { height: 280px; }
 .trophy { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: none; }
 .trophy-art { display: grid; grid-template-columns: repeat(var(--cols), var(--cell, 8px)); gap: var(--gap, 2px); }
 .trophy-art .px { width: var(--cell, 8px); height: var(--cell, 8px); border-radius: var(--rad, 2px); background: var(--c, var(--accent)); }
@@ -514,7 +530,8 @@ footer {
       </div>
       <button id="shareBtn" class="btn small" type="button" title="Generate a scorecard image">Share scorecard</button>
     </div>
-    <div class="trophy-grid" id="trophyGrid"></div>
+    <div class="theme-filter" id="themeFilter" role="tablist" aria-label="Collections"></div>
+    <div id="trophyGrid"></div>
     <p class="trophy-note">One finished pomodoro = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
   </section>
 
@@ -813,14 +830,698 @@ footer {
   /* ---------- trophies (pixel art made of coloured cubes) ---------- */
   // Every pixel is a cube colour taken from the 16-colour palette; a trophy unlocks
   // when, for EACH colour in the drawing, the user has at least that many cubes.
+  const THEMES = [
+    { id: 'garden', name: 'Garden' },
+    { id: 'pets', name: 'Pets' },
+    { id: 'sky', name: 'Night sky' },
+    { id: 'desk', name: 'Desk' },
+    { id: 'wins', name: 'Small wins' },
+    { id: 'hero', name: 'Hero' },
+  ];
   const TROPHIES = [
-    { id: 'sprout', name: 'Sprout', map: { G: 'sage', O: 'olive' }, art: [
+    { id: 'sprout', name: 'Sprout', theme: 'garden', map: { G: 'sage', O: 'ochre' }, art: [
       '..G.G..',
       '.GGOGG.',
       '..GOG..',
       '...O...',
     ] },
-    { id: 'cat', name: 'Cat', map: { C: 'cocoa', S: 'sand', K: 'ink', B: 'bone', P: 'rose' }, art: [
+    { id: 'seedling', name: 'Seedling', theme: 'garden', map: { C: 'cocoa', V: 'olive' }, art: [
+      '.......CC',
+      '......CVC',
+      'CCCC.CVVC',
+      '.CVVCVCC.',
+      '..CCCC...',
+      '.....C...',
+      '.....C...',
+      '.....C...',
+      '....CC...',
+    ] },
+    { id: 'herb', name: 'Herb', theme: 'garden', map: { C: 'cocoa', V: 'olive' }, art: [
+      '........CCC',
+      '....C..CVVC',
+      'CC..CCCVVC.',
+      'CVC.CVCVC..',
+      'CVVCCC.CVC.',
+      'CVVC.CCVCCC',
+      '.CCVC..C...',
+      '...CC.CVC..',
+      '...CCCVVVCC',
+      '..C...CCCC.',
+      '.C.........',
+    ] },
+    { id: 'blossom', name: 'Blossom', theme: 'garden', map: { B: 'bone', C: 'cocoa', P: 'rose', R: 'brick' }, art: [
+      '....CCC....',
+      '...CBBBC...',
+      '.CCBBBBC...',
+      'CBBBBBBBCC.',
+      'CBBBPPPBBBC',
+      'CBBBPRPBBBC',
+      '.CBPPRPPBC.',
+      '.CBBBPBBBC.',
+      '.CBBBBBBBC.',
+      '.CCBBCBBC..',
+      '...CC.CCC..',
+    ] },
+    { id: 'mushroom', name: 'Mushroom', theme: 'garden', map: { B: 'bone', C: 'cocoa', R: 'brick', S: 'sand' }, art: [
+      '...CCCCCC...',
+      '..CRBBBRRC..',
+      '.CSRRBSRBBC.',
+      'CRSRRRRRBBRC',
+      'CBBSRBBBRRRC',
+      'CBBRRBBBRRBC',
+      'CCRRRSBBRRCC',
+      '..CRRRRRCC..',
+      '...CSSSC....',
+      '...CBBBC....',
+      '...CBBBSC...',
+      '...CCCCC....',
+    ] },
+    { id: 'cactus', name: 'Cactus', theme: 'garden', map: { C: 'cocoa', V: 'olive' }, art: [
+      '.....C.....',
+      '....CVC....',
+      '...CVVC....',
+      '...CVVC.CC.',
+      'CCCVVVVCVC.',
+      'CVVCVVC.CVC',
+      'CVC.CVC.CVC',
+      'CVC.CVVCVC.',
+      'CVVCVVVVC..',
+      '.CVVVVVC...',
+      '..CCVVC....',
+      '....CVC....',
+      '....CVC....',
+      '....CCC....',
+    ] },
+    { id: 'evergreen', name: 'Evergreen', theme: 'garden', map: { C: 'cocoa', V: 'olive' }, art: [
+      '......C.......',
+      '......CC......',
+      '.....CVVC.....',
+      '...CCVVVVC....',
+      '....CVVVVC....',
+      '...CVVVVVVC...',
+      '..CVVVVVVVC...',
+      '...CVVVVVVC...',
+      '.CCVVVVVVVVCC.',
+      '.CVVVVVVVVVCC.',
+      '..CVVVVVVVC...',
+      'CCVVVVVVVVVCCC',
+      'CCCVVVVVVVVCCC',
+      '...CCCVVCCC...',
+      '......CC......',
+      '......CC......',
+    ] },
+    { id: 'clover', name: 'Clover', theme: 'garden', map: { C: 'cocoa', V: 'olive' }, art: [
+      '...CC...CC...',
+      '..CVVC.CVVC..',
+      '.CVVVC.CVVVC.',
+      'CVVVVVCVVVVVC',
+      'CVVVVVVVVVVVC',
+      '.CVVVVVVVVCC.',
+      '..CVVVVVVC...',
+      'CCVVVVVVVVCC.',
+      'CVVVVVVVVVVVC',
+      'CVVVVVVVVVVC.',
+      '.CVVVCVCVVC..',
+      '..CVC.C.CCC..',
+      '...C..C......',
+      '.......C.....',
+      '.......CC....',
+      '........C....',
+    ] },
+    { id: 'sunflower', name: 'Sunflower', theme: 'garden', map: { C: 'cocoa', M: 'smoke', O: 'ochre', R: 'brick', V: 'olive' }, art: [
+      '....C.CC....',
+      '....CCOC.C..',
+      '..CCOOOOCC..',
+      '..COORROOOC.',
+      'CCOOMMMMROOC',
+      '.CORMMMMMOC.',
+      '.CORMMMMMOOC',
+      'COORMMMMMOC.',
+      '.COOMMMMROC.',
+      '.CCOORROOOC.',
+      '...CCOOCCC..',
+      '...C.CC.....',
+      '...C.CVCC...',
+      '..CCCVVCC...',
+      '....CVC.....',
+      '.....C......',
+    ] },
+    { id: 'tulip', name: 'Tulip', theme: 'garden', map: { C: 'cocoa', P: 'rose', V: 'olive' }, art: [
+      '...CCCC..',
+      '.CCPPPPC.',
+      '.CPPPPPC.',
+      '.CPPPPPC.',
+      '.CPPPPPC.',
+      '.CPPPPPC.',
+      '..CPPPPC.',
+      'C.CCPCC..',
+      '.CC.C...C',
+      '.CVCC.CC.',
+      '..CVVCVC.',
+      '...CVVC..',
+      '....CC...',
+    ] },
+    { id: 'potted', name: 'Potted plant', theme: 'garden', map: { C: 'cocoa', R: 'brick', S: 'sand', V: 'olive' }, art: [
+      '.......C.......',
+      '.......CC..CC..',
+      '..CCC.CVVCCC...',
+      '...CVCVVVVC..CC',
+      '....CVVVVVVCCC.',
+      'CCCCVVVVVVVVC..',
+      '.CCVVVVVVVVVC..',
+      '...CVVVVVVVC...',
+      '...CVVVVVVVVC..',
+      '..CVVVVSSSSVVC.',
+      '..CVVSRRRRRCCC.',
+      '..CCCRRRRRC..C.',
+      '.....CRRRC.....',
+      '.....CCCCC.....',
+    ] },
+    { id: 'bird', name: 'Bird', theme: 'pets', map: { C: 'cocoa', E: 'steel', S: 'sand', Y: 'sky' }, art: [
+      '..CCC..........',
+      '.CYYYC.........',
+      '.CEEEYC...CCC..',
+      'CSEEEEC..CYYYCC',
+      'CSYYEEECCEEEYCC',
+      '.CYEEEEEYEEYC..',
+      '.CYEEEEEEEYC...',
+      '..CEEEEEEYC....',
+      '..CYYEEEYEC....',
+      '...CCYCECC.....',
+      '.....C.C.......',
+      '....CC.C.......',
+      '......C........',
+    ] },
+    { id: 'fish', name: 'Fish', theme: 'pets', map: { B: 'bone', C: 'cocoa', E: 'steel', G: 'sage', O: 'ochre' }, art: [
+      '.......CCCCCC....',
+      '.....CCBEBBEC....',
+      '....CBBEEBBC.....',
+      '...CEBEEBBEEC...C',
+      '..CEBBEBBEEBBC.CC',
+      '.CGGGGGGGGGBGECEC',
+      '.CGGGOOOOOOGGGGGC',
+      'COOOOOOOOOOOOOOGC',
+      'COOOOOOOOOOOOCCOC',
+      '.COOOOOOOOOOC..CC',
+      '..CCOOOOOOOC....C',
+      '....CCOOOCCC.....',
+      '......COC..CC....',
+      '.......CC........',
+    ] },
+    { id: 'rabbit', name: 'Rabbit', theme: 'pets', map: { B: 'bone', C: 'cocoa', M: 'smoke' }, art: [
+      '.CC....C..',
+      '.CBC..CBC.',
+      'CBBC..CBC.',
+      '.CBC..CBC.',
+      '.CBC..CBC.',
+      '.CBC.CBC..',
+      '.CBBCBBC..',
+      '..CBBBBC..',
+      '.CMMBBMC..',
+      '.CMBBBMC..',
+      'CBBBBBBBC.',
+      'CMBBMBBBMC',
+      'CBBBMMBBC.',
+      'CCBBBBBCC.',
+      '..CCCCC...',
+    ] },
+    { id: 'turtle', name: 'Turtle', theme: 'pets', map: { C: 'cocoa', K: 'ink', V: 'olive' }, art: [
+      '...........CCCCCCC........',
+      '.........CCVVVVVVVCC......',
+      '........CVVVVVVVVVVVC.....',
+      '.......CVVVVVVVVVVVVVC....',
+      '......CVVVVVVVVVVVVVVVC...',
+      '...CCCVVVVVVVVVVVVVVVVC...',
+      '..CVVVVVVVVVVVVVVVVVVVVC..',
+      '.CVVVVVVVVVVVVVVVVVVVVVVCC',
+      'CVVVVVVVVVVVVVVVVVVVVVVVC.',
+      'CVKVVVKKVVVVVVVVVVVVVVVVC.',
+      'CVVVVVVVVVVVVVVVVVVVVVVC..',
+      'CVVVVVVVVVVVVVVVVVVVVVVC..',
+      'CVVVVVVVVVVVVVVVVVVVVVVC..',
+      '.CVVVVVVVVVVVVVVVVVVVVVC..',
+      '..CVVVVVVVVVVVVVVVVCVVVC..',
+      '...CVVVVVVVVVVVVVCC.CCCC..',
+      '...CVVVCCCCVVVVVC.........',
+      '...CVVC....CVVVVC.........',
+      '...CVVC.....CVVVC.........',
+      '....CCC.....CVVVC.........',
+      '.............CCC..........',
+    ] },
+    { id: 'hedgehog', name: 'Hedgehog', theme: 'pets', map: { C: 'cocoa', K: 'ink', M: 'smoke', S: 'sand' }, art: [
+      '...........CC.CC......',
+      '......C.CC.CMCMMCC....',
+      '....CCMCMMCMMMMMMMC...',
+      '...CMMMMMMMMMMMMMMC...',
+      '.CCMMMMMMMMMMMMMMMMCC.',
+      '..CMMMMMMMMMMMMMMMMMC.',
+      '..CSSSMMSSMMMMMMMMMMMC',
+      '..CSSSSSSSMMMMMMMMMMC.',
+      'CCSSSKSSSMMMMMMMMMMMMC',
+      'CSSSSSSSMMMMMMMMMMMMC.',
+      '.CSSSSSSMMMMMMMMMMMMC.',
+      '..CCSSSSSSSMMMMMMMMMC.',
+      '....CSSSSSSSSSMMMMMC..',
+      '....CSSSSSSSSSSSMMMC..',
+      '....CCSSCCCCCSSSCCC...',
+      '......CC.....CCC......',
+    ] },
+    { id: 'mouse', name: 'Mouse', theme: 'pets', map: { B: 'bone', C: 'cocoa', K: 'ink', M: 'smoke', S: 'sand' }, art: [
+      '..CCCC....CCCC..',
+      '.CBBBC....CBBBC.',
+      'CBSSSBC..CBSSSBC',
+      'CBSSSSMCCMSSSSBC',
+      'CBSSSBMBBMBSSSBC',
+      '.CBSBMMMMMMBSBC.',
+      '..CMMMMMMMMMMC..',
+      '..CBMMMMMMMMBC..',
+      '..CBKKBMMBKKBC..',
+      '.CMMMMBKKBMMMMC.',
+      '..CMMBMKKMBBMC..',
+      '..CMMMMMMMMMMC..',
+      '...CCBMBBBBCC...',
+      '.....CCCCCC.....',
+    ] },
+    { id: 'penguin', name: 'Penguin', theme: 'pets', map: { B: 'bone', C: 'cocoa', K: 'ink', M: 'smoke', O: 'ochre', S: 'sand' }, art: [
+      '...CCCC....',
+      '.CCKKKKC...',
+      'CCMKKKKC...',
+      '..CKKKOOC..',
+      '.COKKOOOC..',
+      '.COOOOOOC..',
+      '.CSSSOKKKC.',
+      'CSSSSMKKKC.',
+      'CSBBBMKKKC.',
+      'CSBBBSKKKKC',
+      'CMBBBBKKKKC',
+      'CKBBBBMKKKC',
+      '.CCBBBBMKKC',
+      '...CBBBBMCC',
+      '...CCCMMC..',
+      '...C..CC...',
+    ] },
+    { id: 'snail', name: 'Snail', theme: 'pets', map: { C: 'cocoa', K: 'ink', R: 'brick', S: 'sand' }, art: [
+      '..C.CC.........',
+      '..C.CC.........',
+      '..C.CSCCCCC....',
+      '..C.CSRRRRRC...',
+      '..CCSRRRRKKRC..',
+      '..CSSRRRKKRKC..',
+      '..CSSSRRKRRKC..',
+      'CCSSSSSRKKRKC..',
+      '.CSSSSRRKKKKRCC',
+      '..CSSSRRKRRRRC.',
+      '..CSSSRRKKKKC..',
+      '..CSSSSRRRCC...',
+      '..CSSSSSCC.....',
+      '...CCCCC.......',
+    ] },
+    { id: 'bee', name: 'Bee', theme: 'pets', map: { B: 'bone', C: 'cocoa', K: 'ink', M: 'smoke', O: 'ochre' }, art: [
+      '...C...CCC....',
+      '.C..C.CBBC....',
+      '..C...CBC..CC.',
+      '..CCC.CBC.CMC.',
+      '.COOOCBC.CMMC.',
+      'COOKKOC.CMMC..',
+      '.COKOOOCMMMMCC',
+      '.COOOOOOOOOKC.',
+      '.COOOOOOOMOMC.',
+      '..COOOOOOKOOC.',
+      '...CCOCOCCCC..',
+      '...C.C.C......',
+      '.....C.C......',
+    ] },
+    { id: 'butterfly', name: 'Butterfly', theme: 'pets', map: { C: 'cocoa', E: 'steel', K: 'ink', M: 'smoke', Y: 'sky' }, art: [
+      '.....C...........',
+      '.............CCCC',
+      '............CYEEC',
+      '..CCC...CC.CYYEMC',
+      'CCEYYCCCMKCEYYEC.',
+      'CMEYYEEEKKEEYYEC.',
+      '.CMEYYEEKKYYYEEC.',
+      '..CEEYYYEKEYEEC..',
+      '...CEEEYEKEYEEC..',
+      '....CEEYEKEYYEC..',
+      '.....CYYYKEYEEC..',
+      '.....CEEECCCEEC..',
+      '.....CEEC...CC...',
+      '......CC.........',
+    ] },
+    { id: 'moon', name: 'Crescent moon', theme: 'sky', map: { C: 'cocoa', O: 'ochre' }, art: [
+      '.........C..',
+      '.........CC.',
+      '.........CC.',
+      '.........COC',
+      '.........COC',
+      '.........COC',
+      '.........COC',
+      '........COOC',
+      '.......COOC.',
+      'CCCCCCCOOOC.',
+      '.CCOOOOOCC..',
+      '...CCCCC....',
+    ] },
+    { id: 'star', name: 'Star', theme: 'sky', map: { C: 'cocoa', O: 'ochre' }, art: [
+      '....C....',
+      '....C....',
+      '...COC...',
+      'CCCOOOCCC',
+      '.COOOOOC.',
+      '..COOOC..',
+      '..COOOC..',
+      '..CCCCC..',
+      '..C...C..',
+    ] },
+    { id: 'sparkles', name: 'Sparkles', theme: 'sky', map: { C: 'cocoa', O: 'ochre' }, art: [
+      '..CC.C...',
+      '.....CC..',
+      '.....CC..',
+      '...CCOOCC',
+      '.C...CC..',
+      'COC..CC..',
+      '.C...C...',
+    ] },
+    { id: 'cloud', name: 'Cloud', theme: 'sky', map: { B: 'bone', C: 'cocoa' }, art: [
+      '........CCCC....',
+      '.......CBBBBC...',
+      '......CBBBBBBC..',
+      '...CCCBBBBBBBC..',
+      '...CBBBBBBBBBC..',
+      '..CBBBBBBBBBBC..',
+      'CCBBBBBBBBBBBBCC',
+      'CBBBBBBBBBBBBBBC',
+      'CCCBBBBBBBBBBBCC',
+      '...CCCCCCBBBBC..',
+      '.........CCCC...',
+    ] },
+    { id: 'glowing', name: 'Glowing star', theme: 'sky', map: { C: 'cocoa', O: 'ochre' }, art: [
+      '......C......',
+      '......C......',
+      '..CC.COC.CC..',
+      '.....COC.....',
+      'CCCCCOOOCCCCC',
+      'CCOOOOOOOOOCC',
+      '..COOOOOOOC..',
+      '...COOOOOC...',
+      'CC.COOOOOC.CC',
+      '...COOCOOC...',
+      '...CCC.CCC...',
+      '..CC..C..CC..',
+      '......C......',
+    ] },
+    { id: 'planet', name: 'Ringed planet', theme: 'sky', map: { B: 'bone', C: 'cocoa', S: 'sand', Y: 'sky' }, art: [
+      'CCCCC.......CCCCCC............',
+      'CYYYYCCC..CCSSSSSBCC..........',
+      '.CYBBCCCCCSSSSSSSSBBC.........',
+      '..CYC...CSSSSSSSSSSSSC........',
+      '...CYC..CSSSSSSSSSSSSC........',
+      '....CCCCSSSSSSSSSSSSSSC.......',
+      '......CBSSSSSSSSSSSSSSC.......',
+      '.......CYBSSSSSSSSSSSSC.......',
+      '.......CSYBSSSSSSSSSSSC.......',
+      '.......CSSBYBSSSSSSSSSC.......',
+      '.......CSSSSYYBSSSSSSSSCC.....',
+      '........CSSSSSYYBSSSSSCCCC....',
+      '........CSSSSSSSYYBBSC...CC...',
+      '.........CSSSSSSSSYYBBC.CBBC..',
+      '..........CCSSSSSSCCCCCCBBBYC.',
+      '............CCCCCC.....CCYYYYC',
+      '.........................CCCCC',
+    ] },
+    { id: 'shooting', name: 'Shooting star', theme: 'sky', map: { B: 'bone', C: 'cocoa', L: 'blue', M: 'smoke', O: 'ochre', W: 'violet' }, art: [
+      'CCCCCCCCCCCCCC',
+      'CWWWWWWWWWLLLC',
+      'CWWWWWWWLMMLLC',
+      'CWWLWWLMBBMLWC',
+      'CWWWWLBBBMMWWC',
+      'CWLLWBBBMMLWWC',
+      'CWLOBMOOMMWWMC',
+      'CWWOOOOMLWWWMC',
+      'CWLOOOOMWWWWWC',
+      'CMOOOOOOMWWWWC',
+      'CMMOOOOOOWWWWC',
+      'CWWWOOWWWWWWWC',
+      'CWWWOMWWWWWWWC',
+      'CCCCCCCCCCCCCC',
+    ] },
+    { id: 'telescope', name: 'Telescope', theme: 'sky', map: { B: 'bone', C: 'cocoa', K: 'ink', M: 'smoke', Y: 'sky' }, art: [
+      '.CC.............',
+      'CYMCC...........',
+      'CYKMMCC.........',
+      'CMKKKBBCC.......',
+      '.CCCCBBBBCCC....',
+      '.....CCBBYBBC.CC',
+      '.......CYBCBMCMC',
+      '.......CBC.CCCC.',
+      '.......CC.......',
+      '......CCYC......',
+      '......C.CC......',
+      '.....C..C.C.....',
+      '.....C..C.......',
+      '....C......C....',
+      '............C...',
+    ] },
+    { id: 'coffee', name: 'Coffee', theme: 'desk', map: { B: 'bone', C: 'cocoa', M: 'smoke' }, art: [
+      '....CCCCC.....',
+      '..CCMMMMMCC...',
+      '..CMMMMMMMMCC.',
+      '..CMMMMMMMC.CC',
+      '..CBBMMMBBC.CC',
+      '..CBBBBBBBBCC.',
+      '.CBBBBBBBBBC..',
+      'CBBBBBBBBBBBC.',
+      'CBBBBBBBBBBBC.',
+      '.CCBBBBBBBCC..',
+      '...CCCCCCC....',
+    ] },
+    { id: 'croissant', name: 'Croissant', theme: 'desk', map: { C: 'cocoa', O: 'ochre', S: 'sand' }, art: [
+      '...CCCCC....',
+      '..CSOOOOCC..',
+      '.COOOOOOOOC.',
+      '.COOOOOOOOOC',
+      'CSOOOOOOOOOC',
+      'COOOOOOCCCOC',
+      'COOOOOC...CC',
+      'CSOOOC......',
+      'COOOOC......',
+      '.CCOOOC.....',
+      '...CCC......',
+    ] },
+    { id: 'teapot', name: 'Teapot', theme: 'desk', map: { C: 'cocoa', O: 'ochre', R: 'brick' }, art: [
+      '..........CC.........',
+      '.........CRC.........',
+      '........CRRRC........',
+      'CC....CCRRRRRC.......',
+      'CRC..COOOOOOOOC..CCC.',
+      '.CC.CRRROOOOOORCCRCRC',
+      '.CRCRRRRRRRRRRRRRC.CC',
+      '.CRRRRRRRRRRRRRRC...C',
+      '.CRRRRRRRRRRRRRRC..CC',
+      '..CRRRRRRRRRRRRRC..CC',
+      '..CRRRRRRRRRRRRRRCCC.',
+      '...CRRRRRRRRRRRRRCC..',
+      '....CRRRRRRRRRRCC....',
+      '.....CRRRRRRRRC......',
+      '......CRRRRRRC.......',
+      '.......CCCCCC........',
+    ] },
+    { id: 'books', name: 'Books', theme: 'desk', map: { B: 'bone', C: 'cocoa', K: 'ink', L: 'blue', M: 'smoke', V: 'olive', Y: 'sky' }, art: [
+      '....CCC.......',
+      '..CCVVKCC.....',
+      'CCVVVVVVKCC...',
+      'CMVVVVVVVVKCC.',
+      'CBYVVVVVVVVVMC',
+      'CMBBYVVVVVMYYC',
+      '.CKMBBYVMYYMC.',
+      'CLKKKMBBYMKC..',
+      'CLLKKKKMMMYC..',
+      'CBLKKYBBBBYMCC',
+      'CCBBMYMMMLLMYC',
+      '..CCBYLLLYYCC.',
+      '....CCBBYCC...',
+      '......CCC.....',
+    ] },
+    { id: 'memo', name: 'Memo', theme: 'desk', map: { B: 'bone', C: 'cocoa', O: 'ochre', R: 'brick', S: 'sand', Y: 'sky' }, art: [
+      'CCCCCCCCCCCCCC..',
+      'CBBBBBBBBBBBSRC.',
+      'CBBBBBBBBBBYSRRC',
+      'CBBBBBBBBBBYYSRC',
+      'CBBBBBBBBBSOSYC.',
+      'CBBBBBBBBSOOOC..',
+      'CBBBBBBBBOOOC...',
+      'CBBBBBBBSOOOC...',
+      'CBBBBBBSOOOOC...',
+      'CBBBBBSOOOOSC...',
+      'CBBBBBSOOOSBC...',
+      'CBBBBBSOOOYBC...',
+      'CBBBBBSSSBBBC...',
+      'CBBBBSSBBBBBC...',
+      'CBBBBBBBBBBBC...',
+      'CCCCCCCCCCCCC...',
+    ] },
+    { id: 'book', name: 'Open book', theme: 'desk', map: { B: 'bone', C: 'cocoa', E: 'steel', K: 'ink', Y: 'sky' }, art: [
+      '.....CCCCCC.CCCCCC.....',
+      '.CCCCBBBBBBCBBBBBBCCCC.',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBBBBBBBBBBBBBBBBBBC',
+      'CBBBBYYYYYBBBYYYYYBBBBC',
+      'CYYYYYYYYYYBYYYYYYYYYYC',
+      'CEEEECCCCCKYKCCCCCEEEEC',
+      'CCCCC.....CCC.....CCCCC',
+    ] },
+    { id: 'cookie', name: 'Cookie', theme: 'desk', map: { C: 'cocoa', O: 'ochre', R: 'brick' }, art: [
+      '...CCCCC...',
+      '..CROOOOC..',
+      '.COROOOROC.',
+      'COOOOOOOOOC',
+      'COOROOOOOOC',
+      'COOOOOOOORC',
+      'COOOOOOOOOC',
+      'COOOROOROOC',
+      '.COOOOOOOC.',
+      '..COOOOCC..',
+      '...CCCC....',
+    ] },
+    { id: 'cupcake', name: 'Cupcake', theme: 'desk', map: { B: 'bone', C: 'cocoa', O: 'ochre', S: 'sand', Y: 'sky' }, art: [
+      '.....C.....',
+      '....CBCC...',
+      '..CCBBBSC..',
+      '..CBBBBSC..',
+      '.CBSBBBSSC.',
+      '.CBBBSBBBC.',
+      'COSBBBBBSOC',
+      'COOOOOOOOOC',
+      'CBSOOOOSSBC',
+      '.CBBBBBBYYC',
+      '.CYYYYYYYC.',
+      '.CYYYYYYYC.',
+      '.CYYYYYYYC.',
+      '..CCCCCCC..',
+    ] },
+    { id: 'heart', name: 'Heart', theme: 'wins', map: { C: 'cocoa', R: 'brick' }, art: [
+      '.CCC..CCC.',
+      'CRRRCCRRRC',
+      'CRRRRRRRRC',
+      'CRRRRRRRRC',
+      'CRRRRRRRRC',
+      '.CRRRRRRC.',
+      '..CRRRRC..',
+      '...CRRC...',
+      '....CC....',
+    ] },
+    { id: 'bolt', name: 'High voltage', theme: 'wins', map: { C: 'cocoa', O: 'ochre' }, art: [
+      '.....C.',
+      '....CC.',
+      '...CC..',
+      '..CC...',
+      'CCCOCCC',
+      '...CC..',
+      '..CC...',
+      '.CC....',
+      '.C.....',
+    ] },
+    { id: 'key', name: 'Key', theme: 'wins', map: { C: 'cocoa', O: 'ochre' }, art: [
+      '....CCC..',
+      '...COOCC.',
+      '...COC.CC',
+      '...COOCOC',
+      '...COOOOC',
+      '..COCCCC.',
+      'CCOC.....',
+      'COC......',
+      'CC.......',
+    ] },
+    { id: 'gem', name: 'Gem', theme: 'wins', map: { B: 'bone', C: 'cocoa', L: 'blue', Y: 'sky' }, art: [
+      '....CCCCCCC....',
+      '..CCYYYYYYYCC..',
+      '.CBBYYYYYYYYLC.',
+      '.CBYYYYYBBBYLC.',
+      'CYYYYYYYBBBYYYC',
+      '.CYYYYYYBBYYYC.',
+      '..CYYYYYYBYYC..',
+      '...CLYBBBBYC...',
+      '...CLYBBBBBC...',
+      '....CLBBBBC....',
+      '.....CYBBC.....',
+      '......CBC......',
+      '.......C.......',
+    ] },
+    { id: 'shield', name: 'Shield', theme: 'wins', map: { B: 'bone', C: 'cocoa', Y: 'sky' }, art: [
+      '......C......',
+      '...CCCYCCC...',
+      'CCCBYYBYYYCCC',
+      'CYYBBBBBYYYYC',
+      'CYBBBBBBBBBYC',
+      'CYBBBBBBBBBYC',
+      'CYBBBBBBBBYYC',
+      'CYBBBBBBBBYYC',
+      '.CYBBBBBBBYC.',
+      '.CYBBBBBBBYC.',
+      '.CYBBBBBBYYC.',
+      '..CYBBBBBYC..',
+      '..CBYBBBYYC..',
+      '...CBYYYYC...',
+      '....CBYYC....',
+      '.....CCC.....',
+    ] },
+    { id: 'fire', name: 'Fire', theme: 'wins', map: { B: 'bone', C: 'cocoa', O: 'ochre', R: 'brick', S: 'sand' }, art: [
+      '....CC.....',
+      '.....CCC...',
+      '.....CRC...',
+      '....CRRC...',
+      '.C.COOOC...',
+      '.C.COOOC...',
+      'COCOOSOC...',
+      'COOOOSOOCCC',
+      'COOOOSOOOOC',
+      'COOOOSSOOOC',
+      'COOSSSSBOOC',
+      '.COBBBBBOC.',
+      '..CSBBBSCC.',
+      '...CCCCC...',
+    ] },
+    { id: 'crown', name: 'Crown', theme: 'wins', map: { C: 'cocoa', G: 'sage', O: 'ochre' }, art: [
+      '...CC....CC...',
+      'C..CC.....C..C',
+      'CC..C.CC..C..C',
+      '.C.CC.CC.CC.C.',
+      '.C.COCOOCOC.C.',
+      '.CCOOOOOOOOCC.',
+      '.COOOOOOOOOOC.',
+      '.COOOOOOOOOOC.',
+      '.COOOOGGOOOOC.',
+      '..COOOGGOOOC..',
+      '..COOOOOOOOC..',
+      '..COOOOOOOOC..',
+      '...CCCCCCCC...',
+    ] },
+    { id: 'rocket', name: 'Rocket', theme: 'wins', map: { B: 'bone', C: 'cocoa', E: 'steel', M: 'smoke', O: 'ochre', R: 'brick', Y: 'sky' }, art: [
+      '......C....CCCCC',
+      '......C..CCBYEEC',
+      '........CYYYBYEC',
+      '.......CYMMMBBYC',
+      '......CBBMMYBYC.',
+      '....CCEEBBBBBYC.',
+      '..CCRYBYEYBBYC..',
+      '..CRRBBBEEYYYC..',
+      '.CCCMBBBBMECC...',
+      '.C..CYYYRRC.....',
+      '...CBBMRRRC.....',
+      '..COBORRRC......',
+      '.COBORRRRC......',
+      'COBOCCRCC.......',
+      'COCC..C.........',
+      'CC..............',
+    ] },
+    { id: 'cat', name: 'Cat', theme: 'hero', map: { B: 'bone', C: 'cocoa', K: 'ink', P: 'rose', S: 'sand' }, art: [
       '........................',
       '......CC........CC......',
       '......CC........CC......',
@@ -844,7 +1545,7 @@ footer {
       '......CCCSSSSSSCCC......',
       '.........CCCCCC.........',
     ] },
-    { id: 'dog', name: 'Dog', map: { K: 'ink', O: 'ochre', B: 'bone', P: 'rose' }, art: [
+    { id: 'dog', name: 'Dog', theme: 'hero', map: { B: 'bone', K: 'ink', O: 'ochre', P: 'rose' }, art: [
       '..........................',
       '..........................',
       '........KKKKKKKKKK........',
@@ -870,6 +1571,114 @@ footer {
       '......KKKBOBKKBOBKKK......',
       '.........KKK..KKK.........',
       '..........................',
+    ] },
+    { id: 'fox', name: 'Fox', theme: 'hero', map: { B: 'bone', C: 'cocoa', K: 'ink', M: 'smoke', R: 'brick', S: 'sand' }, art: [
+      '......CC.............CC.....',
+      '.....CMMC...........CMMC....',
+      '.....CRRMC.........CMRRC....',
+      '.....CRRRRC.......CRRRRC....',
+      '....CMRRRRRC......CRRRRC....',
+      '....CRRRRRRC.....CRRRRRC....',
+      '....CRRRRRRRCCCCCRRRRRRC....',
+      '....CRRRRRRRRRRRRRRRRRRC....',
+      '....CRRRRRRRRRRRRRRRRRRC....',
+      '.....CRRRRRRRRRRRRRRRRRC....',
+      '.....CRRRRRRRRRRRRRRRRRC....',
+      '.....CRRRRRRRRRRRRRRRRRC....',
+      '....CRRRRRRRRRRRRRRRRRRC....',
+      '....CRRRRRRRRRRRRRRRRRRRC...',
+      '...CRRRRRMMRRRRRRSKRRRRRC...',
+      '...CRRRRRKKRRRRRRKKRRRRRRC..',
+      '..CRRRRRRRRRRRRRRRRRRRRRRC..',
+      '..CSBSSSRRRRRRRRRRRRRSSBSSC.',
+      'CCBBBBBBBSRRRRRRRRRSBBBBBBBC',
+      'CBBBBBBBBBSRRRRRRSBBBBBBBBBC',
+      '.CCBBBBBBBBSRRRRRBBBBBBBBCC.',
+      '...CCBBBBBBBRRRRSBBBBBBCC...',
+      '.....CCCBBBBKKKKSBBBBCC.....',
+      '........CCCBMKKMSBCCC.......',
+      '...........CMMMSSC..........',
+      '............CCCCC...........',
+    ] },
+    { id: 'owl', name: 'Owl', theme: 'hero', map: { C: 'cocoa', K: 'ink', M: 'smoke', O: 'ochre', S: 'sand' }, art: [
+      '..C................',
+      '.CMC............CC.',
+      'CMMMCCCCCCCCCCCCMMC',
+      '.CMMMMMMMMMMMMMMMMC',
+      '..CSOOSMMMMMMSOOMC.',
+      '..COSSSSMMMSOOSOOC.',
+      '.COOSMMSSMMSMSSSOC.',
+      '.COSSKKMSMSMKKSSOC.',
+      '.COSSMKMOOOSKKSSOC.',
+      '.COSSSSSMMMSSSSSOC.',
+      '.COOSSSSMKMSSSSOOC.',
+      '..COOOOOSKMOOOOOC..',
+      '.CMSSSOOOMSOOSSSC..',
+      'CMMMSSSSOOOSSSSMMCC',
+      'CMMSSSSSSOSSSSSSMMC',
+      'CMMSSSSSSSSSSSSSMMC',
+      'CMMSSSSSSSSSSSSSMC.',
+      '.CMSSSSSSSSSSSSSMC.',
+      '..CSSSSSSSSSSSSSC..',
+      '..CSSSSSSSSSSSSSC..',
+      '...CSSSSSSSSSSSC...',
+      '...CMSSSSSSSSSMC...',
+      '....CMSSSSSSSMC....',
+      '....CMMMMMMMMMMC...',
+      '...CMMMMMCCMMMMCC..',
+      '...CCCCCC..CCCC....',
+    ] },
+    { id: 'bear', name: 'Bear', theme: 'hero', map: { C: 'cocoa', K: 'ink', M: 'smoke', O: 'ochre', S: 'sand' }, art: [
+      '...CCCC....CCC.....CCCC...',
+      '..CMMMMCCCCMMMCCCCCMMMMC..',
+      '.CMMSSSMMMMMMMMMMMMSSSMMC.',
+      '.CMSSSMMMMMMMMMMMMMMSSSMC.',
+      '.CMSSMMMMMMMMMMMMMMMMSSMC.',
+      '.CMMMMMMMMMMMMMMMMMMMMSMC.',
+      '..CMMMMMMMMMMMMMMMMMMMMMC.',
+      '..CMMMMMMMMMMMMMMMMMMMMC..',
+      '.CMMMMMMMMMMMMMMMMMMMMMMC.',
+      '.CMMMMMKKMMMMMMMMKKMMMMMC.',
+      '.CMMMMMKKKMMMMMMKKKKMMMMMC',
+      'CMMMMMKKKKMSSSSMKKKKMMMMMC',
+      'CMMMMMMKKMOOOOOOMKKMMMMMMC',
+      'CMMMMMMMMOOKKKKOOMMMMMMMMC',
+      'CMMMMMMMSOSKKKKSOSMMMMMMMC',
+      'CMMMMMMMOOOKKKKSOOMMMMMMMC',
+      'CMMMMMMMOOOSKKSOOOMMMMMMMC',
+      'CMMMMMMMOOSOOOOSOOMMMMMMC.',
+      '.CMMMMMMOOKKSSKKOOMMMMMMC.',
+      '..CMMMMMMOOSKKMOOMMMMMMC..',
+      '...CMMMMMMSOOOOSMMMMMMC...',
+      '....CCMMMMMMMMMMMMMMCC....',
+      '......CCMMMMMMMMMMCC......',
+      '........CCCCCCCCCC........',
+    ] },
+    { id: 'panda', name: 'Panda', theme: 'hero', map: { B: 'bone', C: 'cocoa', K: 'ink', M: 'smoke' }, art: [
+      '...CCCC............CCCC...',
+      '..CKKKKC..CCCCCC..CKKKKC..',
+      '.CKKKKKKCCBBBBBBCCKKKKKKC.',
+      '.CKKKKKMBBBBBBBBBBMKKKKKC.',
+      '.CKKKKMBBBBBBBBBBBBMKKKKC.',
+      '.CKKKMBBBBBBBBBBBBBBBKKKC.',
+      '.CKKMBBBBBBBBBBBBBBBBBKKC.',
+      '..CMBBBBBBBBBBBBBBBBBBMC..',
+      '..CBBBBMKKMBBBBKKKMBBBBC..',
+      '.CBBBBMKKKKMBBMKKKKMBBBBC.',
+      '.CBBBMKMKKKMBBMKKKKKMBBBC.',
+      'CMBBMKKBKKKMBBMKMBKKKMBBMC',
+      'CBBBKKKKKKMBBBBKKKKKKKBBBC',
+      'CBBMKKKKKKBBBBBBKKKKKKMBBC',
+      'CBBMKKKKKMBBBBBBMKKKKKMBBC',
+      'CBBBKKKKMBMKKKKMBMKKKMBBBC',
+      'CBBBBMMMBBMKKKKMBBMKMBBBBC',
+      'CMBBBBBBBBBMKKMBBBBBBBBBMC',
+      '.CBBBBBBBKMMKKMMKBBBBBBBC.',
+      '.CMBBBBBBMKKKKKKMBBBBBBMC.',
+      '..CMBBBBBBBBMMBBBBBBBBBC..',
+      '...CCBBBBBBBBBBBBBBBBCC...',
+      '.....CCMBBBBBBBBBBMCC.....',
+      '.......CCCCCCCCCCCC.......',
     ] },
   ];
   const lifetimeCubes = () => S.sessions.filter((s) => !s.partial).length;
@@ -1325,41 +2134,61 @@ footer {
     renderTrophies();
   }
 
+  function trophyCard(t) {
+    const need = trophyCells(t);
+    const filled = filledOf(t);
+    const unlocked = filled >= need;
+    const pinned = S.quest === t.id;
+    let idx = 0;
+    const cells = t.art.map((row) => [...row].map((ch) => {
+      if (ch === '.') return '<span class="px is-void"></span>';
+      const pid = t.map[ch];
+      const on = idx++ < filled;
+      return `<span class="px${on ? '' : ' is-empty'}" style="--c:${palColor(pid)}"></span>`;
+    }).join('')).join('');
+    const pct = Math.round((filled / need) * 100);
+    const hero = t.theme === 'hero';
+    const stageW = hero ? 330 : 190, stageH = hero ? 280 : 150;
+    const byW = stageW / (t.art[0].length + (t.art[0].length - 1) / 8);
+    const byH = stageH / (t.art.length + (t.art.length - 1) / 8);
+    const cell = Math.min(27, Math.floor(Math.min(byW, byH) * 100) / 100);
+    const gap = Math.max(0.3, Math.round(cell / 14 * 100) / 100), rad = cell >= 6 ? 2 : 0;
+    const state = unlocked ? 'unlocked' : (pinned ? 'collecting · ' + pct + '%' : pct + '% collected');
+    const action = unlocked ? '' :
+      `<button class="btn small pin${pinned ? ' is-on' : ''}" data-pin="${t.id}" type="button">${pinned ? 'Stop' : 'Collect'}</button>`;
+    return `<article class="trophy${unlocked ? ' is-unlocked' : ' is-locked'}${pinned ? ' is-pinned' : ''}">
+      <div class="trophy-stage"><div class="trophy-art" style="--cols:${t.art[0].length};--cell:${cell}px;--gap:${gap}px;--rad:${rad}px">${cells}</div></div>
+      <div class="trophy-meta">
+        <strong>${t.name}</strong>
+        <span class="eyebrow">${state}</span>
+        <div class="trophy-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
+        <div class="trophy-needs"><span class="need${unlocked ? ' is-met' : ''}">${filled}/${need} cubes${unlocked ? '' : ' · ' + pct + '%'}</span></div>
+        ${action}
+      </div>
+    </article>`;
+  }
+
+  function renderThemeFilter() {
+    const cur = S.ui.trophyTheme || 'all';
+    const all = [{ id: 'all', name: 'All' }].concat(THEMES);
+    $('#themeFilter').innerHTML = all.map((th) => {
+      const n = th.id === 'all' ? TROPHIES.length : TROPHIES.filter((t) => t.theme === th.id).length;
+      return `<button class="chip${cur === th.id ? ' is-on' : ''}" data-theme="${th.id}" type="button">${th.name} <i>${n}</i></button>`;
+    }).join('');
+  }
+
   function renderTrophies() {
     const total = lifetimeCubes();
-    $('#trophyGrid').innerHTML = TROPHIES.map((t) => {
-      const need = trophyCells(t);
-      const filled = filledOf(t);
-      const unlocked = filled >= need;
-      const pinned = S.quest === t.id;
-      let idx = 0;
-      const cells = t.art.map((row) => [...row].map((ch) => {
-        if (ch === '.') return '<span class="px is-void"></span>';
-        const pid = t.map[ch];
-        const on = idx++ < filled;
-        return `<span class="px${on ? '' : ' is-empty'}" style="--c:${palColor(pid)}"></span>`;
-      }).join('')).join('');
-      const pct = Math.round((filled / need) * 100);
-      const state = unlocked ? 'unlocked' : (pinned ? 'collecting · ' + pct + '%' : pct + '% collected');
-      const action = unlocked ? '' :
-        `<button class="btn small pin${pinned ? ' is-on' : ''}" data-pin="${t.id}" type="button">${pinned ? 'Stop collecting' : 'Collect this one'}</button>`;
-      // fit the tallest drawing in a 300 px stage, gap scaled with the cell
-      // scale to the 300 px stage: cell and gap in fractions so every drawing fits
-      // fit inside a 330 x 280 px stage: cell and gap in fractions so every drawing fits
-      const byW = 330 / (t.art[0].length + (t.art[0].length - 1) / 8);
-      const byH = 280 / (t.art.length + (t.art.length - 1) / 8);
-      const cell = Math.min(27, Math.floor(Math.min(byW, byH) * 100) / 100);
-      const gap = Math.max(0.3, Math.round(cell / 14 * 100) / 100), rad = cell >= 6 ? 2 : 0;
-      return `<article class="trophy${unlocked ? ' is-unlocked' : ' is-locked'}${pinned ? ' is-pinned' : ''}">
-        <div class="trophy-stage"><div class="trophy-art" style="--cols:${t.art[0].length};--cell:${cell}px;--gap:${gap}px;--rad:${rad}px">${cells}</div></div>
-        <div class="trophy-meta">
-          <strong>${t.name}</strong>
-          <span class="eyebrow">${state}</span>
-          <div class="trophy-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
-          <div class="trophy-needs"><span class="need${unlocked ? ' is-met' : ''}">${filled}/${need} cubes${unlocked ? '' : ' · ' + pct + '%'}</span></div>
-          ${action}
-        </div>
-      </article>`;
+    const cur = S.ui.trophyTheme || 'all';
+    renderThemeFilter();
+    const themes = THEMES.filter((th) => cur === 'all' || th.id === cur);
+    $('#trophyGrid').innerHTML = themes.map((th) => {
+      const list = TROPHIES.filter((t) => t.theme === th.id);
+      const done = list.filter((t) => filledOf(t) >= trophyCells(t)).length;
+      return `<section class="trophy-theme">
+        <h3>${th.name} <span class="eyebrow">${done}/${list.length} collected</span></h3>
+        <div class="trophy-grid${th.id === 'hero' ? ' is-hero' : ''}">${list.map(trophyCard).join('')}</div>
+      </section>`;
     }).join('');
     const won = TROPHIES.filter((t) => filledOf(t) >= trophyCells(t)).length;
     $('#trophySummary').textContent = `${total} cubes stacked · ${balance()} to spend · ${won} of ${TROPHIES.length} trophies`;
@@ -1541,10 +2370,10 @@ footer {
 
     let x = 640;
     const baseline = 330;
-    TROPHIES.forEach((t) => {
+    [...TROPHIES].sort((a, b) => (filledOf(b) / trophyCells(b)) - (filledOf(a) / trophyCells(a))).slice(0, 3).forEach((t) => {
       const filled = filledOf(t);
       const unlocked = filled >= trophyCells(t);
-      const cell = Math.max(2, Math.min(16, Math.floor(110 / t.art.length)));
+      const cell = Math.max(1.5, Math.min(14, Math.floor(110 / t.art.length * 100) / 100));
       const top = baseline - t.art.length * cell;
       drawArtProgress(ctx, t.art, x, top, cell, t.map, filled, '#c9c0ae');
       ctx.fillStyle = unlocked ? '#231f19' : '#786f62';
@@ -1552,6 +2381,10 @@ footer {
       ctx.fillText(`${t.name} ${unlocked ? 'unlocked' : filled + '/' + trophyCells(t)}`, x, baseline + 30);
       x += 165;
     });
+    const wonAll = TROPHIES.filter((t) => filledOf(t) >= trophyCells(t)).length;
+    ctx.font = '400 20px ui-monospace, Menlo, monospace';
+    ctx.fillStyle = '#786f62';
+    ctx.fillText(`${wonAll}/${TROPHIES.length} trophies`, 640, 400);
 
     ctx.fillStyle = '#786f62'; ctx.font = '400 20px ui-monospace, Menlo, monospace';
     ctx.fillText('#Cadencers', 82, 560);
@@ -1698,6 +2531,11 @@ footer {
   $('#trophyGrid').addEventListener('click', (e) => {
     const b = e.target.closest('[data-pin]');
     if (b) pinTrophy(b.dataset.pin);
+  });
+  $('#themeFilter').addEventListener('click', (e) => {
+    const c = e.target.closest('[data-theme]');
+    if (!c) return;
+    S.ui.trophyTheme = c.dataset.theme; save(); panelsDirty = true; render();
   });
 
   /* tooltip over cubes */

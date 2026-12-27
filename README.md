@@ -12,7 +12,7 @@ Cadence runs the Pomodoro rhythm (focus, short break, long break every N session
 
 - **Flow overflow (optional)** — when the timer hits zero the session is saved, then the clock keeps counting (`+02:14`) until you decide to take the break. Overflow minutes count, and are drawn as paler cubes.
 - **Cubes** — every completed pomodoro drops one cube in the colour of the task's project, at the bottom of the day card. Overflow adds pale cubes of the same colour. **Arrange** sorts them by completion into GitHub-style rows.
-- **Trophies (Hall of fame)** — pixel drawings made of cubes, collected one pixel at a time: pin a drawing, every finished pomodoro spends its cube to light the next pixel (any colour fills any pixel) and the trophy unlocks at 100 %. Cubes are consumed, so you choose what you collect — the Cat is 336 cubes, the Dog 353. Optional: a **Cubes & pixel-art trophies** switch in Settings hides the whole layer.
+- **Trophies (Hall of fame)** — **51 pixel drawings in 6 collections** (Garden, Pets, Night sky, Desk, Small wins, Hero), collected one pixel at a time: pin a drawing, every finished pomodoro spends its cube to light the next pixel (any colour fills any pixel) and the trophy unlocks at 100 %. Cubes are consumed, so you choose what you collect — from 11 cubes for the Sprout up to 538 for the Panda. Optional: a **Cubes & pixel-art trophies** switch in Settings hides the whole layer.
 - **Scorecard** — a 1200×630 PNG generated in the browser with your cubes, streak, trophies and `#Cadencers`. Download it, post it — nothing is uploaded.
 
 ## Principles
@@ -56,6 +56,7 @@ Issues and ideas are welcome once V1 exists. Keep the project's principles in mi
 
 - "Pomodoro" and "Pomodoro Technique" are trademarks of Francesco Cirillo. Cadence is not affiliated with or endorsed by him.
 - Cadence is an independent project; the people stacking cubes are the **Cadencers**.
+- The small trophy drawings are derived from [Noto Emoji](https://github.com/googlefonts/noto-emoji) (Apache License 2.0, Google) and rendered into the Cadence 16-colour palette; Cat, Dog and Sprout are original. See [`CREDITS.md`](CREDITS.md).
 
 ## Licence
 

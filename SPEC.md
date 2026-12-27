@@ -43,6 +43,7 @@ No account, no server, no ads, no telemetry.
 | D-24 | Cubes are spent | answered | cubes are a **stock, not a lifetime threshold**: filling a pixel consumes the cube, so 353 cubes = either the Cat or the Dog, not both. Balance = lifetime cubes − cubes spent. This is the motivation: choosing what you collect has a cost |
 | D-25 | Choosing the drawing | answered | the user **pins a quest** (the drawing being collected); pinning pours the whole unspent balance into it, every new cube keeps filling it, unpinning keeps the cubes for later. Nothing is random; no order is imposed, the three drawings are just a suggested ladder (11 → 336 → 353) |
 | D-26 | Gamification off | answered | Settings has a **Cubes & pixel-art trophies** switch. Off: the Today's cubes card and the Hall of fame card (and the scorecard button) are hidden, sessions still record normally — the pixel art is an opt-in layer, never a requirement |
+| D-27 | Trophy set V1 | answered | **51 trophies in 6 collections** — Garden (11), Pets (10), Night sky (8), Desk (8), Small wins (8), Hero (6). Price = number of pixels, from 11 (Sprout) to 538 (Panda), median 117. The 48 small/medium ones are derived from **Noto Emoji (Apache 2.0, Google)** rendered at 512 px, flattened to the 16-colour palette (CIELAB nearest, k-means 4-6 clusters, alpha mask, cocoa outline); Cat, Dog and Sprout are bespoke. The Hall of fame filters by collection and shows `n/m collected` per collection |
 
 ## 3. Goals (V1)
 
