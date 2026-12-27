@@ -1508,6 +1508,17 @@ import { THEMES, TROPHIES } from './trophies.js';
       r.onerror = () => resolve([]);
     } catch { resolve([]); }
   });
+  /* a random id, created once on this device, so the server can count Cadencers
+     without ever knowing who anybody is — it stores a keyed hash, not this value */
+  function deviceId() {
+    if (!S.deviceId) {
+      S.deviceId = (self.crypto && crypto.randomUUID)
+        ? crypto.randomUUID()
+        : 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      save();
+    }
+    return S.deviceId;
+  }
   function queuePing(session) {
     if (!db) return;
     const ev = {
@@ -1517,6 +1528,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       pomodoros: 1,
       minutes: Math.round(session.seconds / 60),
       overflowMinutes: session.overflowMin || 0,
+      device: deviceId(),
     };
     idbPut('outbox', ev);
     flushOutbox();
@@ -1534,7 +1546,7 @@ import { THEMES, TROPHIES } from './trophies.js';
             method: 'POST',
             mode: 'cors',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ v: ev.v, event: ev.id, pomodoros: ev.pomodoros, minutes: ev.minutes, overflowMinutes: ev.overflowMinutes }),
+            body: JSON.stringify({ v: ev.v, event: ev.id, pomodoros: ev.pomodoros, minutes: ev.minutes, overflowMinutes: ev.overflowMinutes, device: ev.device }),
             keepalive: true,
           });
           if (res.ok || res.status === 409) await idbDel('outbox', ev.id);

@@ -52,12 +52,14 @@ After that Cadence runs in its own window with its own icon, offline, and its da
 ## Community counters (optional, opt-in)
 
 Off by default. *Settings → “Share anonymous counts with the Cadence community”* sends one
-small ping per finished pomodoro to `cadence.happyto.dev` — how many, how long, a random
-event id for de-duplication. **No identifier, no task, no project, no IP kept.** The About
-dialog then shows the community total (“N pomodoros · N h of focus — reported by people who
-chose to share”), read from `GET /v1/summary.json` with CORS. The reference server and the
-full API contract live in [`server/`](server/README.md); without it the app simply queues
-and stays silent.
+small ping per finished pomodoro to `cadence.happyto.dev`: how many, how long, a random
+event id for de-duplication, and a **random device id** so unique Cadencers can be counted
+— the server keeps only a keyed hash of it, never the id, never the IP, no task, no project,
+no account. The About dialog then shows the community total (“N pomodoros · N h of focus —
+N Cadencers — reported by people who chose to share”), read from `GET /v1/summary.json`
+with CORS. The API contract and a Cloudflare Worker implementation live in
+[`server/`](server/README.md); the live backend is a private Wispr app. Without a server
+the app simply queues and stays silent.
 
 ## Data
 
