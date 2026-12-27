@@ -1467,7 +1467,9 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => {});
   }
 
   $('#btnExport').addEventListener('click', exportJson);
@@ -1585,7 +1587,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     $('#setOverflow').checked = S.settings.overflowOn;
     $('#setSound').checked = S.settings.sound;
     $('#setGamification').checked = S.settings.gamification;
-    $('#setShare').checked = !!S.settings.shareCounts;
+    if ($('#setShare')) $('#setShare').checked = !!S.settings.shareCounts;
     applyGamification();
     remainingMs = durationMs(mode);
     panelsDirty = true;
@@ -1597,5 +1599,14 @@ import { THEMES, TROPHIES } from './trophies.js';
     flushOutbox();
     loadCommunity();
   }
-  boot();
+  function bootFailed(err) {
+    // A stale HTML paired with a newer script, or a browser that refuses a file: say so
+    // instead of leaving a dead page that looks like a design without content.
+    const box = document.createElement('p');
+    box.className = 'boot-error';
+    box.textContent = 'Cadence could not start: ' + (err && err.message ? err.message : String(err))
+      + ' — hard-reload the page (Ctrl/Cmd + Shift + R) to pick up the latest files.';
+    document.body.insertBefore(box, document.body.firstChild);
+  }
+  boot().catch(bootFailed);
 })();

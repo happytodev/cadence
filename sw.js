@@ -1,6 +1,10 @@
-// Cadence — service worker: app shell cached, everything else straight from the network.
-// Bump CACHE when you ship new files (the old cache is dropped on activate).
-const CACHE = 'cadence-v7';
+// Cadence — service worker.
+//
+// Network first, cache as the fallback: a visitor who is online always gets the files
+// that were just deployed (a cache-first rule once left a browser with a new HTML and an
+// old app.js, and the app rendered nothing). Offline, the cached copy takes over.
+// Bump CACHE when you ship new files: the previous cache is dropped on activate.
+const CACHE = 'cadence-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -17,7 +21,9 @@ const ASSETS = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE)
-      .then((cache) => cache.addAll(ASSETS))
+      // cache: 'reload' bypasses the browser's HTTP cache: the new cache must hold
+      // the files as deployed now, not the copy the browser remembered.
+      .then((cache) => Promise.all(ASSETS.map((url) => cache.add(new Request(url, { cache: 'reload' })))))
       .then(() => self.skipWaiting())
   );
 });
@@ -36,7 +42,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // navigations: try the network, fall back to the cached shell when offline
+  // navigations: network, then the cached shell
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req)
@@ -50,17 +56,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // static assets: cache first, then network (and remember what we fetched)
+  // assets: network first (fresh deploy wins), cache as the offline fallback
   event.respondWith(
-    caches.match(req).then((hit) => {
-      if (hit) return hit;
-      return fetch(req)
-        .then((res) => {
+    fetch(req)
+      .then((res) => {
+        if (res && res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then((cache) => cache.put(req, copy));
-          return res;
-        })
-        .catch(() => caches.match('./index.html'));
-    })
+        }
+        return res;
+      })
+      .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
   );
 });

@@ -471,3 +471,7 @@ footer .linky {
 }
 footer a { color: var(--muted); }
 .about-community { margin: 12px 0 0; font-family: var(--mono); font-size: 11.5px; color: var(--ink); }
+.boot-error {
+  margin: 0; padding: 10px 20px; background: #f2d8cd; color: #7a2a18;
+  border-bottom: 1px solid #a63d28; font-family: var(--mono); font-size: 12px;
+}
