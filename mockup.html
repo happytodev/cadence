@@ -366,9 +366,11 @@ kbd {
 .trophy-art { display: grid; grid-template-columns: repeat(var(--cols), var(--cell, 8px)); gap: var(--gap, 2px); }
 .trophy-art .px { width: var(--cell, 8px); height: var(--cell, 8px); border-radius: var(--rad, 2px); background: var(--c, var(--accent)); }
 .trophy-art .px.is-empty {
-  background: color-mix(in srgb, var(--c, var(--line)) 88%, var(--panel));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--line)) 100%, var(--panel));
+  background: color-mix(in srgb, var(--c, var(--line)) 26%, var(--panel));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, var(--line)) 70%, var(--panel));
 }
+.trophy-bar { width: 100%; max-width: 240px; height: 4px; margin-top: 8px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
+.trophy-bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
 .trophy-art .px.is-void { visibility: hidden; }
 .trophy-meta strong { display: block; font-family: var(--serif); font-weight: 400; font-size: 17px; }
 .trophy-meta .eyebrow { display: block; margin-top: 2px; }
@@ -1353,7 +1355,8 @@ footer {
         <div class="trophy-meta">
           <strong>${t.name}</strong>
           <span class="eyebrow">${state}</span>
-          <div class="trophy-needs"><span class="need${unlocked ? ' is-met' : ''}">${filled}/${need} cubes</span></div>
+          <div class="trophy-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
+          <div class="trophy-needs"><span class="need${unlocked ? ' is-met' : ''}">${filled}/${need} cubes${unlocked ? '' : ' · ' + pct + '%'}</span></div>
           ${action}
         </div>
       </article>`;
