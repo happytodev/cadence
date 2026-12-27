@@ -914,6 +914,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (panelsDirty) {
       panelsDirty = false;
       renderPanels();
+      updateWelcome();
     } else if (pendingDrop || animateCubes) {
       renderCubes();
     }
@@ -943,82 +944,241 @@ import { THEMES, TROPHIES } from './trophies.js';
   }
 
   /* ---------- scorecard (drawn locally, no network) ---------- */
-  function drawArtProgress(ctx, art, x0, y0, cell, map, filled, colorOff) {
+  const SC = { ink: '#231f19', muted: '#70675b', paper: '#f5f1e8', panel: '#fffdf7', line: '#e2dacb' };
+  const MONO_F = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+  const SERIF_F = 'Georgia, "Times New Roman", serif';
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+  const hexMix = (a, b, t) => {
+    const p = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+    const A = p(a), B = p(b);
+    return '#' + A.map((v, k) => Math.round(v * (1 - t) + B[k] * t).toString(16).padStart(2, '0')).join('');
+  };
+  const rrPath = (ctx, x, y, w, h, r) => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+  };
+  const textAt = (ctx, s, x, y, font, color, align) => {
+    ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(s, x, y); ctx.textAlign = 'left';
+  };
+  const accentColor = () => (getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#a63d28').trim();
+  const artW = (t, cell) => Math.max(...t.art.map((r) => r.length)) * cell;
+  const artH = (t, cell) => t.art.length * cell;
+  /* scale each drawing to fit a box so a 4-row Sprout and a 26-row Cat look like a set */
+  const fitCell = (t, boxW, boxH) => {
+    const cols = Math.max(...t.art.map((r) => r.length)), rows = t.art.length;
+    return Math.max(2, Math.min(30, Math.floor(Math.min(boxW / cols, boxH / rows) *100) / 100));
+  };
+
+  function drawArt(ctx, t, x, y, cell, filled) {
     let idx = 0;
-    art.forEach((row, r) => {
+    t.art.forEach((row, r) => {
       [...row].forEach((ch, c) => {
         if (ch === '.') return;
-        const pid = map[ch];
-        const x = x0 + c * cell, y = y0 + r * cell;
-        if (idx++ < filled) {
-          ctx.fillStyle = palColor(pid);
-          ctx.fillRect(x, y, Math.max(1, cell - 1), Math.max(1, cell - 1));
-        } else {
-          ctx.strokeStyle = colorOff;
-          ctx.lineWidth = 1.5;
-          const sw = Math.max(1, cell - 2.5);
-          ctx.strokeRect(x + Math.max(0, (cell - sw) / 2), y + Math.max(0, (cell - sw) / 2), sw, sw);
-        }
+        const col = palColor(t.map[ch]);
+        const on = filled === undefined || idx++ < filled;
+        ctx.fillStyle = on ? col : hexMix(col, SC.panel, 0.78);
+        ctx.fillRect(x + c * cell, y + r * cell, Math.max(1, cell - 1), Math.max(1, cell - 1));
       });
     });
   }
 
-  function drawScorecard() {
-    const W = 1200, H = 630;
-    const c = document.createElement('canvas');
-    c.width = W; c.height = H;
-    const ctx = c.getContext('2d');
-    const total = lifetimeCubes();
-
-    ctx.fillStyle = '#f5f1e8'; ctx.fillRect(0, 0, W, H);
-    ctx.strokeStyle = '#e2dacb'; ctx.lineWidth = 2; ctx.strokeRect(28, 28, W - 56, H - 56);
-
-    ctx.fillStyle = '#231f19'; ctx.font = '400 54px Georgia, serif';
-    ctx.fillText('cadence', 80, 122);
-    ctx.fillStyle = '#a63d28'; ctx.font = 'italic 400 26px Georgia, serif';
-    ctx.fillText('one task at a time', 82, 160);
-
-    ctx.fillStyle = '#231f19'; ctx.font = '400 150px ui-monospace, Menlo, monospace';
-    ctx.fillText(String(total), 76, 352);
-    ctx.fillStyle = '#786f62'; ctx.font = '600 20px ui-monospace, Menlo, monospace';
-    ctx.fillText('CUBES STACKED', 82, 396);
-
-    ctx.fillStyle = '#231f19'; ctx.font = '400 26px Helvetica, Arial, sans-serif';
-    ctx.fillText(`${streak()}-day streak · ${todayMinutes()} min focused today`, 82, 456);
-
-    let x = 640;
-    const baseline = 330;
-    [...TROPHIES].sort((a, b) => (filledOf(b) / trophyCells(b)) - (filledOf(a) / trophyCells(a))).slice(0, 3).forEach((t) => {
-      const filled = filledOf(t);
-      const unlocked = filled >= trophyCells(t);
-      const cell = Math.max(1.5, Math.min(14, Math.floor(110 / t.art.length * 100) / 100));
-      const top = baseline - t.art.length * cell;
-      drawArtProgress(ctx, t.art, x, top, cell, t.map, filled, '#c9c0ae');
-      ctx.fillStyle = unlocked ? '#231f19' : '#786f62';
-      ctx.font = '400 18px ui-monospace, Menlo, monospace';
-      ctx.fillText(`${t.name} ${unlocked ? 'unlocked' : filled + '/' + trophyCells(t)}`, x, baseline + 30);
-      x += 165;
+  function bestStreak() {
+    const days = [...new Set(S.sessions.filter((s) => !s.partial).map((s) => dayKey(s.ts)))].sort();
+    let best = 0, run = 0, prev = null;
+    days.forEach((k) => {
+      const d = new Date(k + 'T00:00:00');
+      if (prev && Math.round((d - prev) / 86400000) === 1) run++; else run = 1;
+      best = Math.max(best, run); prev = d;
     });
-    const wonAll = TROPHIES.filter((t) => filledOf(t) >= trophyCells(t)).length;
-    ctx.font = '400 20px ui-monospace, Menlo, monospace';
-    ctx.fillStyle = '#786f62';
-    ctx.fillText(`${wonAll}/${TROPHIES.length} trophies`, 640, 400);
+    return best;
+  }
+  const totalMinutes = () => Math.round(S.sessions.reduce((a, s) => a + sessionSeconds(s), 0) / 60);
+  function sinceLabel() {
+    const first = S.sessions.reduce((m, s) => (!m || s.ts < m ? s.ts : m), 0);
+    if (!first) return '';
+    const d = new Date(first);
+    return MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+  }
 
-    ctx.fillStyle = '#786f62'; ctx.font = '400 20px ui-monospace, Menlo, monospace';
-    ctx.fillText('#Cadencers', 82, 560);
+  function scorecardData() {
+    const s = S.sessions.filter((x) => !x.partial);
+    const won = TROPHIES.filter((t) => filledOf(t) >= trophyCells(t)).sort((a, b) => trophyCells(b) - trophyCells(a));
+    const quest = S.quest ? trophy(S.quest) : null;
     const d = new Date();
-    const today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    ctx.fillText(today, 1010, 560);
+    return {
+      cubes: s.length,
+      hours: Math.round(totalMinutes() / 60),
+      best: bestStreak(),
+      since: sinceLabel(),
+      won,
+      total: TROPHIES.length,
+      quest,
+      questFilled: quest ? filledOf(quest) : 0,
+      date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'),
+      accent: accentColor(),
+    };
+  }
 
+  /* the rack shows unlocked trophies, or the pinned drawing if nothing is unlocked yet */
+  function rackItems(d) {
+    if (d.won.length) return d.won.slice(0, 3).map((t) => ({ t, filled: trophyCells(t) }));
+    if (d.quest) return [{ t: d.quest, filled: d.questFilled }];
+    return [];
+  }
+
+  /* no session yet: say what Cadence is instead of showing a wall of zeros */
+  function drawScorecardEmpty(ctx, W, H, d) {
+    ctx.fillStyle = SC.paper; ctx.fillRect(0, 0, W, H);
+    const story = H > W;
+    const cx = W / 2;
+    ctx.fillStyle = SC.panel; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
+    rrPath(ctx, 26, 26, W - 52, H - 52, 22); ctx.fill(); ctx.stroke();
+    const base = story ? 520 : 210;
+    textAt(ctx, 'cadence', cx, base, `400 ${story ? 110 : 78}px ${SERIF_F}`, SC.ink, 'center');
+    textAt(ctx, 'one task at a time', cx, base + (story ? 58 : 40), `italic ${story ? 38 : 26}px ${SERIF_F}`, d.accent, 'center');
+    textAt(ctx, 'One task, one pomodoro,', cx, base + (story ? 250 : 130), `400 ${story ? 56 : 40}px ${SERIF_F}`, SC.ink, 'center');
+    textAt(ctx, 'one cube.', cx, base + (story ? 320 : 178), `400 ${story ? 56 : 40}px ${SERIF_F}`, SC.ink, 'center');
+    textAt(ctx, 'Every finished pomodoro drops a cube. Collect them into pixel drawings.', cx, base + (story ? 400 : 224), `400 ${story ? 24 : 16}px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, 'Free · open source · local-first · no account', cx, base + (story ? 470 : 262), `400 ${story ? 26 : 16}px ${MONO_F}`, SC.ink, 'center');
+    textAt(ctx, 'happytodev.github.io/cadence', cx, story ? 1620 : 520, `600 ${story ? 40 : 26}px ${MONO_F}`, d.accent, 'center');
+    textAt(ctx, story ? '#Cadencers' : 'no pomodoros yet · ' + d.date, cx, story ? 1680 : 560, `400 ${story ? 22 : 18}px ${MONO_F}`, SC.muted, 'center');
+    if (story) textAt(ctx, 'no pomodoros yet', cx, 1750, `400 22px ${MONO_F}`, SC.muted, 'center');
+  }
+
+  function drawScorecardLandscape(d) {
+    const W = 1200, H = 630;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    if (!d.cubes) { drawScorecardEmpty(ctx, W, H, d); return c.toDataURL('image/png'); }
+    ctx.fillStyle = SC.paper; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = SC.panel; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
+    rrPath(ctx, 26, 26, W - 52, H - 52, 22); ctx.fill(); ctx.stroke();
+
+    textAt(ctx, 'cadence', 74, 128, `400 62px ${SERIF_F}`, SC.ink);
+    textAt(ctx, 'one task at a time', 75, 162, `italic 22px ${SERIF_F}`, d.accent);
+    textAt(ctx, String(d.cubes), 68, 372, `700 176px ${SERIF_F}`, SC.ink);
+    textAt(ctx, 'POMODOROS STACKED', 76, 406, `400 16px ${MONO_F}`, SC.muted);
+
+    const stats = [[d.hours + ' h', 'OF FOCUS'], [String(d.best), 'BEST STREAK (DAYS)'], [d.since, 'COLLECTING SINCE']];
+    const colX = [76, 300, 560];
+    stats.forEach(([v, l], i) => {
+      textAt(ctx, v, colX[i], 482, `400 30px ${SERIF_F}`, SC.ink);
+      textAt(ctx, l, colX[i], 506, `400 13px ${MONO_F}`, SC.muted);
+    });
+
+    textAt(ctx, `${d.won.length} of ${d.total} trophies collected`, 1168, 92, `400 16px ${MONO_F}`, SC.muted, 'right');
+
+    const rack = rackItems(d);
+    const baseY = 372, gap = 40;
+    ctx.font = `400 15px ${MONO_F}`;
+    const blocks = rack.map((it) => {
+      const cell = fitCell(it.t, 150, 190);
+      const label = it.filled >= trophyCells(it.t) ? trophyCells(it.t) + ' cubes' : it.filled + '/' + trophyCells(it.t) + ' cubes';
+      const w = Math.max(artW(it.t, cell), ctx.measureText(it.t.name).width, ctx.measureText(label).width);
+      return { it, cell, label, w };
+    });
+    let rx = 1168 - blocks.reduce((n, b) => n + b.w + gap, -gap);
+    blocks.forEach((b) => {
+      const it = b.it;
+      drawArt(ctx, it.t, rx, baseY - artH(it.t, b.cell), b.cell, it.filled);
+      const cx = rx + artW(it.t, b.cell) / 2;
+      textAt(ctx, it.t.name, cx, baseY + 28, `400 16px ${MONO_F}`, SC.ink, 'center');
+      textAt(ctx, b.label, cx, baseY + 50, `400 14px ${MONO_F}`, SC.muted, 'center');
+      rx += b.w + gap;
+    });
+
+    if (d.quest) {
+      const barX = 700, barY = 152, barW = 468;
+      textAt(ctx, 'COLLECTING ' + d.quest.name.toUpperCase(), barX, barY - 16, `400 14px ${MONO_F}`, SC.muted);
+      ctx.fillStyle = '#ece5d8'; rrPath(ctx, barX, barY, barW, 8, 4); ctx.fill();
+      ctx.fillStyle = d.accent; rrPath(ctx, barX, barY, Math.max(4, Math.round(barW * d.questFilled / trophyCells(d.quest))), 8, 4); ctx.fill();
+      textAt(ctx, `${d.questFilled}/${trophyCells(d.quest)} cubes`, barX + barW, barY - 16, `400 14px ${MONO_F}`, SC.muted, 'right');
+    }
+
+    textAt(ctx, '#Cadencers', 76, 556, `400 20px ${MONO_F}`, SC.ink);
+    textAt(ctx, 'happytodev.github.io/cadence', 600, 556, `400 19px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, d.date, 1128, 556, `400 19px ${MONO_F}`, SC.muted, 'right');
     return c.toDataURL('image/png');
   }
 
+  function drawScorecardStory(d) {
+    const W = 1080, H = 1920;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    if (!d.cubes) { drawScorecardEmpty(ctx, W, H, d); return c.toDataURL('image/png'); }
+    ctx.fillStyle = SC.paper; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = SC.panel; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
+    rrPath(ctx, 40, 40, W - 80, H - 80, 30); ctx.fill(); ctx.stroke();
+
+    textAt(ctx, 'cadence', 540, 210, `400 96px ${SERIF_F}`, SC.ink, 'center');
+    textAt(ctx, 'one task at a time', 540, 262, `italic 34px ${SERIF_F}`, d.accent, 'center');
+    textAt(ctx, String(d.cubes), 540, 720, `700 380px ${SERIF_F}`, SC.ink, 'center');
+    textAt(ctx, 'POMODOROS STACKED', 540, 782, `400 26px ${MONO_F}`, SC.muted, 'center');
+
+    ctx.strokeStyle = SC.line; ctx.beginPath(); ctx.moveTo(140, 840); ctx.lineTo(940, 840); ctx.stroke();
+    const stats = [[d.hours + ' h', 'FOCUS'], [d.best + ' d', 'BEST STREAK'], [`${d.won.length}/${d.total}`, 'TROPHIES']];
+    stats.forEach(([v, l], i) => {
+      const x = 220 + i * 320;
+      textAt(ctx, v, x, 930, `400 62px ${SERIF_F}`, SC.ink, 'center');
+      textAt(ctx, l, x, 972, `400 20px ${MONO_F}`, SC.muted, 'center');
+    });
+
+    const rack = rackItems(d);
+    const baseY = 1264, gap = 70;
+    ctx.font = `400 22px ${MONO_F}`;
+    const blocks = rack.map((it) => {
+      const cell = fitCell(it.t, 240, 320);
+      const w = Math.max(artW(it.t, cell), ctx.measureText(it.t.name).width);
+      return { it, cell, w };
+    });
+    const tw = blocks.reduce((n, b) => n + b.w + gap, -gap);
+    let rx = (W - tw) / 2;
+    blocks.forEach((b) => {
+      drawArt(ctx, b.it.t, rx, baseY - artH(b.it.t, b.cell), b.cell, b.it.filled);
+      if (blocks.length > 1) textAt(ctx, b.it.t.name, rx + artW(b.it.t, b.cell) / 2, baseY + 34, `400 22px ${MONO_F}`, SC.ink, 'center');
+      rx += b.w + gap;
+    });
+
+    if (d.quest) {
+      textAt(ctx, `collecting ${d.quest.name} — ${d.questFilled}/${trophyCells(d.quest)}`, 540, 1362, `400 28px ${MONO_F}`, SC.muted, 'center');
+      ctx.fillStyle = '#e2d7c4'; rrPath(ctx, 240, 1394, 600, 12, 6); ctx.fill();
+      ctx.fillStyle = d.accent; rrPath(ctx, 240, 1394, Math.max(8, Math.round(600 * d.questFilled / trophyCells(d.quest))), 12, 6); ctx.fill();
+    }
+
+    ctx.strokeStyle = SC.line; ctx.beginPath(); ctx.moveTo(140, 1412); ctx.lineTo(940, 1412); ctx.stroke();
+    textAt(ctx, 'Free · open source · local-first', 540, 1480, `400 30px ${MONO_F}`, SC.ink, 'center');
+    textAt(ctx, 'No account. Your data stays on your device.', 540, 1526, `400 24px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, 'happytodev.github.io/cadence', 540, 1600, `600 38px ${MONO_F}`, d.accent, 'center');
+    textAt(ctx, '#Cadencers', 540, 1650, `400 22px ${MONO_F}`, SC.muted, 'center');
+    return c.toDataURL('image/png');
+  }
+
+  const drawScorecard = (kind) => {
+    const d = scorecardData();
+    return kind === 'story' ? drawScorecardStory(d) : drawScorecardLandscape(d);
+  };
+
   $('#shareBtn').addEventListener('click', () => {
-    const url = drawScorecard();
-    $('#scoreImg').src = url;
-    $('#scoreDl').href = url;
+    const wide = drawScorecard('landscape');
+    $('#scoreImg').src = wide;
+    $('#scoreDl').href = wide;
+    $('#storyDl').href = drawScorecard('story');
     $('#shareDlg').showModal();
   });
+
+  /* about + welcome band */
+  $('#aboutBtn').addEventListener('click', () => $('#aboutDlg').showModal());
+  $('#footerAbout').addEventListener('click', () => $('#aboutDlg').showModal());
+  $('#welcomeOk').addEventListener('click', () => { S.ui.welcome = true; save(); updateWelcome(); });
+  function updateWelcome() {
+    const el = $('#welcome');
+    if (el) el.hidden = !!(S.ui.welcome || S.sessions.length);
+  }
 
   /* ---------- events ---------- */
   $('#btnMain').addEventListener('click', start);
@@ -1340,6 +1500,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     remainingMs = durationMs(mode);
     panelsDirty = true;
     render();
+    updateWelcome();
     storageInfo();
     if (S.sessions.length) requestPersist();
     registerServiceWorker();

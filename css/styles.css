@@ -429,3 +429,32 @@ footer {
 .proj-list .proj-row { align-items: center; }
 #storageLine { display: block; margin-top: 6px; }
 .pwa-hint { margin: 0 0 10px; font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+/* --- V1: tagline, welcome band, about --- */
+.tagline {
+  margin: 8px 0 0; max-width: 26rem;
+  font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--muted);
+}
+.welcome {
+  max-width: 1120px; margin: 4px auto 0; padding: 14px 18px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+}
+.welcome[hidden] { display: none; }
+.welcome strong { font-family: var(--serif); font-weight: 400; font-size: 19px; }
+.welcome ul { margin: 8px 0 0; padding-left: 18px; }
+.welcome li { font-size: 13px; color: var(--ink); line-height: 1.7; }
+.welcome-note { margin: 8px 0 0; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.about-sheet { max-width: 560px; }
+.about-sheet p { font-size: 13.5px; line-height: 1.65; color: var(--ink); margin: 10px 0 0; }
+.about-sheet p.about-lead { font-family: var(--serif); font-size: 20px; color: var(--ink); margin-top: 4px; }
+.about-sheet h3 { font-family: var(--serif); font-weight: 400; font-size: 16px; margin: 18px 0 0; }
+.about-projects { margin: 8px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+.about-sheet a, .about-fine a { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent-soft); }
+.about-sheet p.about-fine { font-family: var(--mono); font-size: 10.5px; color: var(--muted); line-height: 1.7; margin-top: 16px; }
+.about-sheet form { margin-top: 16px; }
+footer .linky {
+  background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer;
+  font-family: var(--mono); font-size: 11px; text-decoration: underline;
+}
+footer a { color: var(--muted); }

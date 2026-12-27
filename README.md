@@ -13,7 +13,8 @@ Cadence runs the Pomodoro rhythm (focus, short break, long break every N session
 - **Flow overflow (optional)** — when the timer hits zero the session is saved, then the clock keeps counting (`+02:14`) until you decide to take the break. Overflow minutes count, and are drawn as paler cubes. A finished break never overflows: it goes straight to focus.
 - **Cubes** — every completed pomodoro drops one cube in the colour of the task's project, at the bottom of the day card. Overflow adds pale cubes of the same colour. **Arrange** sorts them by completion into GitHub-style rows.
 - **Trophies (Hall of fame)** — **51 pixel drawings in 6 collections** (Garden, Pets, Night sky, Desk, Small wins, Hero), collected one pixel at a time: pin a drawing, every finished pomodoro spends its cube to light the next pixel (any colour fills any pixel) and the trophy unlocks at 100 %. Cubes are consumed, so you choose what you collect — from 11 cubes for the Sprout up to 538 for the Panda. Optional: a **Cubes & pixel-art trophies** switch in Settings hides the whole layer.
-- **Scorecard** — a 1200×630 PNG generated in the browser with your cubes, streak, trophies and `#Cadencers`. Download it, post it — nothing is uploaded.
+- **Scorecard** — two PNGs generated in the browser, nothing uploaded: a **1200×630** card (lifetime pomodoros, hours of focus, best streak, the trophies you unlocked, the one you are collecting, the URL) and a **1080×1920 story** version for TikTok / Shorts / Reels. With no session yet the card shows what Cadence is instead of a wall of zeros.
+- **Tagline, welcome band and About** — the pitch *“One task, one pomodoro, one cube. Your work, visible.”* sits under the title, a short welcome band explains the three ideas on the first visit (gone after *Got it* or the first pomodoro), and **About** (header + footer) covers the author, the other projects, the licence and the Noto Emoji credit.
 
 ## Principles
 

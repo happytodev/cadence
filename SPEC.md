@@ -48,6 +48,9 @@ No account, no server, no ads, no telemetry.
 | D-28 | Storage layout (V1) | answered | IndexedDB database `cadence`: object store `meta` (key `state`: settings, projects, tasks, quest, filled, cycle, arrangement, ui) + object store `sessions` (keyPath `id`, one row per session). `save()` is debounced 120 ms, writes the meta document plus only the sessions whose JSON changed, and is flushed on `pagehide` / tab hide. `navigator.storage.persist()` is requested after the first session; usage and persistence state are shown in Settings → Data |
 | D-29 | Dev hook | answered | `?speed=60` multiplies the timer clock (and `?speed=600`) so a 25-minute session can be exercised in seconds. Never on by default, not exposed in the UI |
 
+| D-30 | Scorecard V1 | answered | two locally-drawn PNGs, never uploaded: **1200×630** (lifetime pomodoros, hours, best streak, `collecting since`, 3 biggest unlocked trophies with `n of 51 trophies collected`, pinned-quest bar, URL, date, `#Cadencers`) and **1080×1920 story** for short video, with the footer kept above 87 % of the height (platform UI). Trophies are scaled per drawing to fit a box (`fitCell`) so a 4-row Sprout and a 26-row Cat look like a set. With zero sessions the card shows the pitch and the URL instead of zeros |
+| D-31 | Tagline, welcome band, About | answered | header tagline **“One task, one pomodoro, one cube. Your work, visible.”** (one line, 26 rem); a welcome band appears while the install is empty (`ui.welcome` false and no session) and disappears on *Got it* or the first saved pomodoro; an **About** dialog (header button + footer link) gives what Cadence is, the author (Frédéric Blanc / happytodev, happyto.dev), four other projects (Blogr, Phage, Typhoon, Filament Social Networks), licence, Noto Emoji credit and the Pomodoro trademark line. English only, no invented links |
+
 ## 3. Goals (V1)
 
 - Start a focus session in one action; keyboard-first on desktop (Space, 1/2/3).
