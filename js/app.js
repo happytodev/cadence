@@ -1564,7 +1564,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       const res = await fetch(STATS_BASE + '/v1/summary.json', { mode: 'cors' });
       if (!res.ok) return;
       const d = await res.json();
-      if (!d || typeof d.pomodoros !== 'number') return;
+      if (!d || typeof d.pomodoros !== 'number' || d.pomodoros < 1) return;
       const parts = [`${Number(d.pomodoros).toLocaleString('en-US')} pomodoros stacked`];
       if (d.hours) parts.push(`${Number(d.hours).toLocaleString('en-US')} h of focus`);
       if (d.cadencers) parts.push(`${Number(d.cadencers).toLocaleString('en-US')} ${Number(d.cadencers) === 1 ? 'Cadencer' : 'Cadencers'}`);
