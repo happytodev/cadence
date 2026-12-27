@@ -104,8 +104,7 @@
     <p class="trophy-note">One finished pomodoro = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
   </section>
 
-  <aside class="side">
-    <section class="card stats" aria-label="Today">
+  <section class="card stats" aria-label="Today">
       <h2>Today</h2>
       <div class="stats-grid">
         <div><div class="stat-figure" id="statMinutes">0</div><span class="stat-label">min focused</span></div>
@@ -118,55 +117,60 @@
     <section class="card settings" aria-label="Settings">
       <details id="settingsDetails">
         <summary><h2>Settings</h2></summary>
-        <div class="set-row"><label for="setFocus">Focus</label><input id="setFocus" type="number" min="1" max="90" value="25"></div>
-        <div class="set-row"><label for="setShort">Short break</label><input id="setShort" type="number" min="1" max="30" value="5"></div>
-        <div class="set-row"><label for="setLong">Long break</label><input id="setLong" type="number" min="1" max="60" value="15"></div>
-        <div class="set-row"><label for="setCycles">Cycles before long break</label><input id="setCycles" type="number" min="2" max="8" value="4"></div>
-        <div class="set-row"><label for="setAutoBreak">Auto-start breaks</label><input id="setAutoBreak" type="checkbox"></div>
-        <div class="set-row"><label for="setAutoFocus">Auto-start focus</label><input id="setAutoFocus" type="checkbox"></div>
-        <div class="set-row"><label for="setOverflow">Overflow after focus (flow mode)</label><input id="setOverflow" type="checkbox" checked></div>
-        <div class="set-row"><label for="setSound">Sound on session end</label><input id="setSound" type="checkbox" checked></div>
-        <div class="set-row"><label for="setGamification">Cubes &amp; pixel-art trophies</label><input id="setGamification" type="checkbox" checked></div>
+        <div class="settings-grid">
+          <div class="settings-col">
+            <div class="set-row"><label for="setFocus">Focus</label><input id="setFocus" type="number" min="1" max="90" value="25"></div>
+            <div class="set-row"><label for="setShort">Short break</label><input id="setShort" type="number" min="1" max="30" value="5"></div>
+            <div class="set-row"><label for="setLong">Long break</label><input id="setLong" type="number" min="1" max="60" value="15"></div>
+            <div class="set-row"><label for="setCycles">Cycles before long break</label><input id="setCycles" type="number" min="2" max="8" value="4"></div>
+            <div class="set-row"><label for="setAutoBreak">Auto-start breaks</label><input id="setAutoBreak" type="checkbox"></div>
+            <div class="set-row"><label for="setAutoFocus">Auto-start focus</label><input id="setAutoFocus" type="checkbox"></div>
+            <div class="set-row"><label for="setOverflow">Overflow after focus (flow mode)</label><input id="setOverflow" type="checkbox" checked></div>
+            <div class="set-row"><label for="setSound">Sound on session end</label><input id="setSound" type="checkbox" checked></div>
+            <div class="set-row"><label for="setGamification">Cubes &amp; pixel-art trophies</label><input id="setGamification" type="checkbox" checked></div>
 
-        <div class="set-row"><span class="eyebrow">Accent</span>
-          <span class="accent-swatches" role="group" aria-label="Accent colour">
-            <button class="accent-swatch is-on" data-accent="brick" type="button" title="brick" aria-label="brick"></button>
-            <button class="accent-swatch" data-accent="forest" type="button" title="forest" aria-label="forest"></button>
-            <button class="accent-swatch" data-accent="violet" type="button" title="violet" aria-label="violet"></button>
-          </span>
-        </div>
+            <div class="set-row"><span class="eyebrow">Accent</span>
+              <span class="accent-swatches" role="group" aria-label="Accent colour">
+                <button class="accent-swatch is-on" data-accent="brick" type="button" title="brick" aria-label="brick"></button>
+                <button class="accent-swatch" data-accent="forest" type="button" title="forest" aria-label="forest"></button>
+                <button class="accent-swatch" data-accent="violet" type="button" title="violet" aria-label="violet"></button>
+              </span>
+            </div>
 
-        <div class="proj-block">
-          <div class="set-row"><span class="eyebrow">Data</span></div>
-          <p class="pwa-hint">Install Cadence from your browser menu (Chrome: “Install app”, Safari: “Add to Dock”) to get it out of the tab bar.</p>
-          <div class="data-row" id="installRow" hidden>
-            <button class="btn small" id="btnInstall" type="button">Install Cadence</button>
+            <div class="proj-block">
+              <div class="set-row"><span class="eyebrow">Data</span></div>
+              <p class="pwa-hint">Install Cadence from your browser menu (Chrome: “Install app”, Safari: “Add to Dock”) to get it out of the tab bar.</p>
+              <div class="data-row" id="installRow" hidden>
+                <button class="btn small" id="btnInstall" type="button">Install Cadence</button>
+              </div>
+              <div class="data-row">
+                <button class="btn small" id="btnExport" type="button">Export JSON</button>
+                <button class="btn small" id="btnCsv" type="button">Export CSV</button>
+                <label class="btn small" for="importFile">Import…</label>
+                <input id="importFile" type="file" accept="application/json,.json" hidden>
+              </div>
+              <div class="data-row">
+                <button class="btn small" id="btnDemo" type="button">Load demo data</button>
+                <button class="btn small" id="btnResetAll" type="button">Erase everything</button>
+              </div>
+              <p class="data-note" id="storageLine">local storage — checking…</p>
+            </div>
           </div>
-          <div class="data-row">
-            <button class="btn small" id="btnExport" type="button">Export JSON</button>
-            <button class="btn small" id="btnCsv" type="button">Export CSV</button>
-            <label class="btn small" for="importFile">Import…</label>
-            <input id="importFile" type="file" accept="application/json,.json" hidden>
-          </div>
-          <div class="data-row">
-            <button class="btn small" id="btnDemo" type="button">Load demo data</button>
-            <button class="btn small" id="btnResetAll" type="button">Erase everything</button>
-          </div>
-          <p class="data-note" id="storageLine">local storage — checking…</p>
-        </div>
 
-        <div class="proj-block">
-          <div class="set-row"><span class="eyebrow">Projects &amp; colours</span></div>
-          <ul class="proj-list" id="projList"></ul>
-          <form class="proj-form" id="projForm">
-            <input id="projName" type="text" placeholder="New project" maxlength="20" autocomplete="off">
-            <div class="proj-palette" id="projPalette"></div>
-            <button class="btn small" type="submit">Add</button>
-          </form>
+          <div class="settings-col">
+            <div class="proj-block">
+              <div class="set-row"><span class="eyebrow">Projects &amp; colours</span></div>
+              <ul class="proj-list" id="projList"></ul>
+              <form class="proj-form" id="projForm">
+                <input id="projName" type="text" placeholder="New project" maxlength="20" autocomplete="off">
+                <div class="proj-palette" id="projPalette"></div>
+                <button class="btn small" type="submit">Add</button>
+              </form>
+            </div>
+          </div>
         </div>
       </details>
     </section>
-  </aside>
 </main>
 
 <dialog id="shortcuts" class="sheet" aria-labelledby="shortcutsTitle">

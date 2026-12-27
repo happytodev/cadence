@@ -112,8 +112,9 @@ import { THEMES, TROPHIES } from './trophies.js';
   const storedSessions = new Map();
   const metaOf = () => { const { sessions, ...rest } = S; return rest; };
   let saveQueued = null;
+  let hydrated = false;
   function saveNow() {
-    if (!db) return Promise.resolve();
+    if (!db || !hydrated) return Promise.resolve();
     const jobs = [idbPut('meta', metaOf(), 'state')];
     const seen = new Set();
     for (const s of S.sessions) {
@@ -134,7 +135,7 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   async function hydrate() {
     try { db = await openDb(); } catch { db = null; }
-    if (!db) return;
+    if (!db) { hydrated = true; return; }
     const meta = await idbGet('meta', 'state');
     const rows = await idbAll('sessions');
     if (meta) {
@@ -151,6 +152,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     S.sessions = rows.sort((a, b) => a.ts - b.ts);
     rows.forEach((r) => storedSessions.set(r.id, JSON.stringify(r)));
   }
+  const markHydrated = () => { hydrated = true; };
 
   /* ---------- demo data (Settings → Load demo data) ---------- */
   const demoState = () => {
@@ -1486,6 +1488,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   /* ---------- boot ---------- */
   async function boot() {
     await hydrate();
+    hydrated = true;
     applyTheme();
     $('#setFocus').value = S.settings.focus;
     $('#setShort').value = S.settings.short;

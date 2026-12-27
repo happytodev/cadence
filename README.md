@@ -24,6 +24,10 @@ Cadence runs the Pomodoro rhythm (focus, short break, long break every N session
 - **Yours** — full export (JSON, CSV) and import.
 - **One screen, keyboard first** — `Space` start/pause, `1`/`2`/`3` focus and breaks, `T` new task, `S` settings, `A` arrange the cubes, `D` dark mode, `?` for the full list.
 
+## Layout
+
+Two columns, 50/50: the timer with **Today** beside it (same height), then today's cubes under the timer and the task list under Today. **Hall of fame** and **Settings** take the full width below, Settings with its controls on the left and *Projects & colours* on the right. Everything stacks into one column on narrow screens.
+
 ## Run it
 
 **Hosted copy: <https://happytodev.github.io/cadence/>** — open it and install it, nothing to run locally. (GitHub Pages serves the static files: each visitor's data stays in their own browser.)

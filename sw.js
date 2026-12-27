@@ -1,6 +1,6 @@
 // Cadence — service worker: app shell cached, everything else straight from the network.
 // Bump CACHE when you ship new files (the old cache is dropped on activate).
-const CACHE = 'cadence-v2';
+const CACHE = 'cadence-v3';
 const ASSETS = [
   './',
   './index.html',

@@ -89,9 +89,9 @@ kbd {
 .shell {
   max-width: 1120px; margin: 0 auto; padding: 14px 20px 40px;
   display: grid; gap: 18px;
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  grid-template-areas: "timer side" "tasks side" "cubes cubes" "trophies trophies";
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas: "timer stats" "cubes tasks" "trophies trophies" "settings settings";
+  align-items: stretch;
 }
 .card {
   background: var(--panel);
@@ -103,7 +103,12 @@ kbd {
 .tasks { grid-area: tasks; }
 .cubes { grid-area: cubes; }
 .trophies { grid-area: trophies; }
-.side  { grid-area: side; display: grid; gap: 18px; }
+.stats { grid-area: stats; display: flex; flex-direction: column; }
+.stats .bars { margin-top: auto; }
+.settings { grid-area: settings; }
+.settings-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px; margin-top: 12px; }
+.settings-col { min-width: 0; }
+.settings-col .proj-block:first-child { margin-top: 0; }
 
 /* --- buttons --- */
 .btn {
@@ -408,8 +413,9 @@ footer {
 @media (max-width: 880px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "timer" "tasks" "cubes" "trophies" "side";
+    grid-template-areas: "timer" "stats" "cubes" "tasks" "trophies" "settings";
   }
+  .settings-grid { grid-template-columns: minmax(0, 1fr); }
   .top { padding-top: 18px; }
   .clock-row { margin-top: 16px; }
   .btn.primary { flex: 1 1 100%; }
