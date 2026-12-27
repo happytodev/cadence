@@ -1644,6 +1644,9 @@ import { THEMES, TROPHIES } from './trophies.js';
   async function boot() {
     await hydrate();
     hydrated = true;
+    // the focus block is a pomodoro only between 15 and 30 minutes (the range the
+    // community counter accepts); clamp a value saved by an older version
+    S.settings.focus = Math.min(30, Math.max(15, Number(S.settings.focus) || 25));
     applyTheme();
     $('#setFocus').value = S.settings.focus;
     $('#setShort').value = S.settings.short;
