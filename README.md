@@ -25,7 +25,9 @@ Cadence runs the Pomodoro rhythm (focus, short break, long break every N session
 
 ## Run it
 
-No toolchain, no dependency, no build step.
+**Hosted copy: <https://happytodev.github.io/cadence/>** — open it and install it, nothing to run locally. (GitHub Pages serves the static files: each visitor's data stays in their own browser.)
+
+Or run it from the repo — no toolchain, no dependency, no build step.
 
 ```sh
 cd cadence
@@ -33,7 +35,7 @@ python3 -m http.server 8137
 # then open http://localhost:8137
 ```
 
-A service worker needs `http(s)` (not `file://`), so use the local server — or the hosted copy once GitHub Pages is enabled.
+A service worker needs `http(s)` (not `file://`), so use the local server or the hosted copy.
 
 ### Install it on your machine
 
