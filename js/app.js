@@ -1134,7 +1134,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (life) {
       const total = S.sessions.filter((s) => !s.partial).length;
       life.textContent = total
-        ? `${total} pomodoro${total === 1 ? '' : 's'} since ${sinceLabel()} · ${Math.round(totalMinutes() / 60)} h focused`
+        ? `${total} pomodoro${total === 1 ? '' : 's'} since ${sinceLabel()} · ${fmtDur(totalMinutes() * 60)} focused`
         : 'Your first pomodoro starts the count — everything stays on this device.';
     }
 
