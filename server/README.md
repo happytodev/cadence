@@ -50,6 +50,19 @@ dev origins) via `Access-Control-Allow-Origin: <origin>` + `Vary: Origin` — no
 other website can use a visitor's browser to post pings. CORS is a browser rule: it stops
 other sites, not a script that calls the API directly; the caps above are what limit that.
 
+### `POST /v1/rank.json`
+
+```json
+{ "device": "<the random id the app keeps in IndexedDB>" }
+```
+
+Answers `{ "rank": 12, "total": 346 }` — the **Cadencer number**: the position of that device
+by `first_seen`, 1 being the first device that ever counted; `rank` is `null` when the device
+never counted. Same payload rules and limits as the ping (device `[A-Za-z0-9-]{8,64}`, body
+≤ 512 bytes, `429` when rate-limited, `Cache-Control: no-store`). The device id is hashed with
+the pepper like everywhere else; the app only asks when the user clicks *Ask my Cadencer
+number* in the scorecard dialog, and only when sharing is on.
+
 ### `GET /v1/summary.json`
 
 ```json

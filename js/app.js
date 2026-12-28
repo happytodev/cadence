@@ -226,6 +226,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   let newProjColor = PALETTE[0].color;
   let lastPilePos = new Map();   // cube id -> last drawn position, so a reshuffle falls instead of jumping
   let newTaskProject = 'none';   // project chosen in the add-task form
+  let newTaskColor = null;       // colour picked for a project created from that form
   let fillSig = '';
   let fillAnimating = false;
   let collapseTopOrigin = null;
@@ -1304,6 +1305,22 @@ import { THEMES, TROPHIES } from './trophies.js';
 
     const fresh = $('#taskProjectNew');
     if (fresh) fresh.hidden = newTaskProject !== '__new';
+
+    // a project created from here picks its colour the same way it does in Settings
+    const pal = $('#taskPalette');
+    if (pal) {
+      pal.hidden = newTaskProject !== '__new';
+
+      if (!pal.hidden) {
+        const used = new Set(S.projects.map((p) => p.color.toLowerCase()));
+        const free = PALETTE.find((c) => !used.has(c.color.toLowerCase())) || PALETTE[0];
+        if (!newTaskColor || used.has(newTaskColor.toLowerCase())) newTaskColor = free.color;
+
+        pal.innerHTML = PALETTE.map((c) =>
+          `<button class="proj-swatch${c.color === newTaskColor ? ' is-on' : ''}" type="button" data-color="${c.color}" style="--c:${c.color}" aria-label="${c.name}" title="${c.name}"></button>`
+        ).join('');
+      }
+    }
   }
 
   function renderProjects() {
@@ -1566,6 +1583,9 @@ import { THEMES, TROPHIES } from './trophies.js';
       total: TROPHIES.length,
       quest,
       questFilled: quest ? filledOf(quest) : 0,
+      name: (S.profile && S.profile.name) || '',
+      avatar: (S.profile && S.profile.avatar) || '',
+      rank: (S.profile && S.profile.rank) || 0,
       date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'),
       accent: accentColor(),
     };
@@ -1579,6 +1599,25 @@ import { THEMES, TROPHIES } from './trophies.js';
   }
 
   /* no session yet: say what Cadence is instead of showing a wall of zeros */
+  let avatarImg = null;
+
+  /* a round avatar, clipped, drawn from a loaded Image */
+  function drawAvatar(ctx, img, cx, cy, r) {
+    if (!img || !img.complete || !img.naturalWidth) return false;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(img, cx - r, cy - r, r * 2, r * 2);
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = SC.line;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    return true;
+  }
+
   function drawScorecardEmpty(ctx, W, H, d) {
     ctx.fillStyle = SC.paper; ctx.fillRect(0, 0, W, H);
     const story = H > W;
@@ -1618,7 +1657,9 @@ import { THEMES, TROPHIES } from './trophies.js';
       textAt(ctx, l, colX[i], 506, `400 13px ${MONO_F}`, SC.muted);
     });
 
-    textAt(ctx, `${d.won.length} of ${d.total} trophies collected`, 1168, 92, `400 16px ${MONO_F}`, SC.muted, 'right');
+    const RX = 1118;   // right edge of the content: the card has a 26px frame + padding
+
+    textAt(ctx, `${d.won.length} of ${d.total} trophies collected`, RX, 92, `400 16px ${MONO_F}`, SC.muted, 'right');
 
     const rack = rackItems(d);
     const baseY = 372, gap = 40;
@@ -1629,7 +1670,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       const w = Math.max(artW(it.t, cell), ctx.measureText(it.t.name).width, ctx.measureText(label).width);
       return { it, cell, label, w };
     });
-    let rx = 1168 - blocks.reduce((n, b) => n + b.w + gap, -gap);
+    let rx = RX - blocks.reduce((n, b) => n + b.w + gap, -gap);
     blocks.forEach((b) => {
       const it = b.it;
       drawArt(ctx, it.t, rx, baseY - artH(it.t, b.cell), b.cell, it.filled);
@@ -1640,16 +1681,20 @@ import { THEMES, TROPHIES } from './trophies.js';
     });
 
     if (d.quest) {
-      const barX = 700, barY = 152, barW = 468;
+      const barX = RX - 468, barY = 152, barW = 468;
       textAt(ctx, 'COLLECTING ' + d.quest.name.toUpperCase(), barX, barY - 16, `400 14px ${MONO_F}`, SC.muted);
       ctx.fillStyle = '#ece5d8'; rrPath(ctx, barX, barY, barW, 8, 4); ctx.fill();
       ctx.fillStyle = d.accent; rrPath(ctx, barX, barY, Math.max(4, Math.round(barW * d.questFilled / trophyCells(d.quest))), 8, 4); ctx.fill();
       textAt(ctx, `${d.questFilled}/${trophyCells(d.quest)} cubes`, barX + barW, barY - 16, `400 14px ${MONO_F}`, SC.muted, 'right');
     }
 
-    textAt(ctx, '#Cadencers', 76, 556, `400 20px ${MONO_F}`, SC.ink);
+    // optional signature: the nickname sits under the tagline, the avatar by the date
+    if (d.name) textAt(ctx, d.name, 76, 200, `400 24px ${SERIF_F}`, SC.ink);
+
+    textAt(ctx, d.rank ? '#Cadencers · Cadencer #' + d.rank : '#Cadencers', 76, 556, `400 20px ${MONO_F}`, SC.ink);
     textAt(ctx, 'happytodev.github.io/cadence', 600, 556, `400 19px ${MONO_F}`, SC.muted, 'center');
-    textAt(ctx, d.date, 1128, 556, `400 19px ${MONO_F}`, SC.muted, 'right');
+    textAt(ctx, d.date, avatarImg ? RX - 76 : RX, 556, `400 19px ${MONO_F}`, SC.muted, 'right');
+    drawAvatar(ctx, avatarImg, RX - 28, 536, 26);
     return c.toDataURL('image/png');
   }
 
@@ -1664,6 +1709,8 @@ import { THEMES, TROPHIES } from './trophies.js';
 
     textAt(ctx, 'cadence', 540, 210, `400 96px ${SERIF_F}`, SC.ink, 'center');
     textAt(ctx, 'one task at a time', 540, 262, `italic 34px ${SERIF_F}`, d.accent, 'center');
+    if (d.name) textAt(ctx, d.name, 540, 330, `400 44px ${SERIF_F}`, SC.ink, 'center');
+    drawAvatar(ctx, avatarImg, 920, 152, 58);
     textAt(ctx, String(d.cubes), 540, 720, `700 380px ${SERIF_F}`, SC.ink, 'center');
     textAt(ctx, 'POMODOROS STACKED', 540, 782, `400 26px ${MONO_F}`, SC.muted, 'center');
 
@@ -1701,7 +1748,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     textAt(ctx, 'Free · open source · local-first', 540, 1480, `400 30px ${MONO_F}`, SC.ink, 'center');
     textAt(ctx, 'No account. Your data stays on your device.', 540, 1526, `400 24px ${MONO_F}`, SC.muted, 'center');
     textAt(ctx, 'happytodev.github.io/cadence', 540, 1600, `600 38px ${MONO_F}`, d.accent, 'center');
-    textAt(ctx, '#Cadencers', 540, 1650, `400 22px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, d.rank ? '#Cadencers · Cadencer #' + d.rank : '#Cadencers', 540, 1650, `400 22px ${MONO_F}`, SC.muted, 'center');
     return c.toDataURL('image/png');
   }
 
@@ -1710,13 +1757,100 @@ import { THEMES, TROPHIES } from './trophies.js';
     return kind === 'story' ? drawScorecardStory(d) : drawScorecardLandscape(d);
   };
 
-  $('#shareBtn').addEventListener('click', () => {
+  /* the scorecard dialog: an optional nickname, an optional avatar, an optional
+     Cadencer number (asked from the counters server, only when sharing is on) */
+  function refreshScorecard() {
+    if (!$('#shareDlg').open) return;
     const wide = drawScorecard('landscape');
     $('#scoreImg').src = wide;
     $('#scoreDl').href = wide;
     $('#storyDl').href = drawScorecard('story');
+  }
+
+  $('#shareBtn').addEventListener('click', () => {
+    S.profile = S.profile || {};
+    if ($('#shareName')) $('#shareName').value = S.profile.name || '';
+    if ($('#shareRank')) $('#shareRank').hidden = !S.settings.shareCounts;
+    refreshScorecard();
     $('#shareDlg').showModal();
+    refreshScorecard();
   });
+
+  if ($('#shareName')) {
+    $('#shareName').addEventListener('input', (e) => {
+      S.profile = S.profile || {};
+      S.profile.name = e.target.value.slice(0, 24);
+      save();
+      refreshScorecard();
+    });
+  }
+
+  if ($('#shareAvatar')) {
+    $('#shareAvatar').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          // squared and shrunk to 160 px: enough for a 52 px circle on the card
+          const s = 160;
+          const cv = document.createElement('canvas');
+          cv.width = s; cv.height = s;
+          const cx = cv.getContext('2d');
+          const side = Math.min(img.width, img.height);
+          cx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, s, s);
+          S.profile = S.profile || {};
+          S.profile.avatar = cv.toDataURL('image/png');
+          avatarImg = new Image();
+          avatarImg.onload = refreshScorecard;
+          avatarImg.src = S.profile.avatar;
+          save();
+        };
+        img.src = String(reader.result);
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  if ($('#shareClear')) {
+    $('#shareClear').addEventListener('click', () => {
+      S.profile = { ...(S.profile || {}), name: '', avatar: '' };
+      avatarImg = null;
+      if ($('#shareName')) $('#shareName').value = '';
+      if ($('#shareAvatar')) $('#shareAvatar').value = '';
+      save();
+      refreshScorecard();
+    });
+  }
+
+  if ($('#shareRank')) {
+    $('#shareRank').addEventListener('click', async () => {
+      const btn = $('#shareRank');
+      btn.disabled = true;
+      btn.textContent = 'Asking…';
+      try {
+        const res = await fetch(STATS_BASE + '/v1/rank.json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device: deviceId() }),
+        });
+        const j = await res.json();
+        if (j && j.rank) {
+          S.profile = S.profile || {};
+          S.profile.rank = j.rank;
+          save();
+          btn.textContent = 'Cadencer #' + j.rank + ' of ' + j.total;
+        } else {
+          btn.textContent = 'Not counted yet';
+        }
+      } catch {
+        btn.textContent = 'Server unreachable';
+      }
+      btn.disabled = false;
+      refreshScorecard();
+    });
+  }
 
   /* about + welcome band */
   $('#aboutBtn').addEventListener('click', () => $('#aboutDlg').showModal());
@@ -1786,7 +1920,7 @@ import { THEMES, TROPHIES } from './trophies.js';
         } else {
           const used = new Set(S.projects.map((p) => p.color.toLowerCase()));
           const pick = PALETTE.find((c) => !used.has(c.color.toLowerCase())) || PALETTE[S.projects.length % PALETTE.length];
-          const np = { id: 'p' + Date.now().toString(36), name, color: pick.color };
+          const np = { id: 'p' + Date.now().toString(36), name, color: newTaskColor || pick.color };
           S.projects.push(np);
           pid = np.id;
         }
@@ -1805,6 +1939,12 @@ import { THEMES, TROPHIES } from './trophies.js';
     save(); panelsDirty = true; render();
   });
 
+  $('#taskPalette').addEventListener('click', (e) => {
+    const sw = e.target.closest('.proj-swatch');
+    if (!sw) return;
+    newTaskColor = sw.dataset.color;
+    renderTaskProjectPick();
+  });
   $('#taskProject').addEventListener('change', (e) => {
     newTaskProject = e.target.value;
     renderTaskProjectPick();
@@ -2202,6 +2342,10 @@ import { THEMES, TROPHIES } from './trophies.js';
     updateWelcome();
     storageInfo();
     if (S.sessions.length) requestPersist();
+    if (S.profile && S.profile.avatar) {
+      avatarImg = new Image();
+      avatarImg.src = S.profile.avatar;
+    }
     registerServiceWorker();
     flushOutbox();
     loadCommunity();

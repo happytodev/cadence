@@ -555,3 +555,30 @@ footer a { color: var(--muted); }
 .done-group summary::marker { color: var(--muted); }
 .done-group .linky { font-size: 11px; }
 .task-list-done { margin-top: 10px; }
+
+/* project picker + palette inside the add-task form */
+.task-palette { display: flex; flex-wrap: wrap; gap: 5px; flex: 1 1 100%; }
+.task-palette[hidden] { display: none; }
+
+/* the cycle dots and their explanation */
+.cycles-row { display: flex; align-items: center; gap: 8px; }
+.info-tip {
+  position: relative; display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%;
+  border: 1px solid var(--line); font-family: var(--mono); font-size: 10px; line-height: 1; color: var(--muted);
+  cursor: help; font-style: normal; user-select: none;
+}
+.info-tip .info-bubble {
+  position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); width: 236px;
+  background: var(--ink); color: var(--bg); font-family: var(--sans); font-size: 12px; line-height: 1.45;
+  padding: 8px 10px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .12s; z-index: 20;
+  text-align: left; font-style: normal;
+}
+.info-tip:hover .info-bubble, .info-tip:focus .info-bubble, .info-tip:focus-within .info-bubble { opacity: 1; }
+
+/* scorecard dialog fields */
+.share-fields { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 6px 0 14px; }
+.share-field { display: grid; gap: 4px; }
+.share-field input[type="text"] {
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: transparent; font-size: 13px;
+}
+.share-field input[type="file"] { font-family: var(--mono); font-size: 11px; max-width: 190px; }

@@ -54,7 +54,10 @@
       <span class="eyebrow clock-tag" id="clockTag">focus · 25 min</span>
     </div>
     <p class="state" id="stateLine">Ready when you are.</p>
-    <div class="cycles" id="cycles" aria-label="Sessions in current cycle"></div>
+    <div class="cycles-row">
+      <div class="cycles" id="cycles" aria-label="Sessions in current cycle"></div>
+      <span class="info-tip" tabindex="0" role="button" aria-label="What do these dots mean?">i<span class="info-bubble" role="tooltip">One dot per finished focus block. After 4 blocks the next break is the long one, and the dots start again when it ends.</span></span>
+    </div>
     <div class="controls">
       <button id="btnMain" class="btn primary" type="button">Start</button>
       <button id="btnSkip" class="btn" type="button">Skip</button>
@@ -77,6 +80,7 @@
       <input id="taskInput" type="text" placeholder="Add a task, press Enter" autocomplete="off">
       <select id="taskProject" class="task-pick" aria-label="Project for the new task"></select>
       <input id="taskProjectNew" type="text" placeholder="New project name" maxlength="20" autocomplete="off" hidden>
+      <div class="task-palette" id="taskPalette" hidden></div>
       <button class="btn small" type="submit">Add</button>
     </form>
     <ul class="task-list" id="taskList"></ul>
@@ -218,6 +222,14 @@
 <dialog id="shareDlg" class="sheet share-sheet" aria-labelledby="shareTitle">
   <h2 id="shareTitle">Scorecard</h2>
   <p>Generated in the browser, ready for the feed.</p>
+  <div class="share-fields">
+    <label class="share-field"><span class="eyebrow">Name (optional)</span>
+      <input id="shareName" type="text" maxlength="24" placeholder="Your nickname" autocomplete="off"></label>
+    <label class="share-field"><span class="eyebrow">Avatar (optional)</span>
+      <input id="shareAvatar" type="file" accept="image/*"></label>
+    <button class="btn small" id="shareRank" type="button" hidden>Ask my Cadencer number</button>
+    <button class="btn small" id="shareClear" type="button">Clear</button>
+  </div>
   <img id="scoreImg" alt="Cadence scorecard" width="600">
   <div class="share-actions">
     <a id="scoreDl" class="btn small" download="cadence-scorecard.png" href="#">Download 1200×630</a>
