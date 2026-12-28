@@ -104,7 +104,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     sessions: [],
     cycle: 0,
     arranged: false,
-    ui: { theme: 'light', accent: 'brick', trophyTheme: 'all', cubePeriod: 'day' },
+    ui: { theme: 'light', accent: 'brick', trophyTheme: 'all', cubePeriod: 'day', timeTab: 'projects', timeRange: 'week' },
   });
 
   let S = emptyState();
@@ -224,10 +224,15 @@ import { THEMES, TROPHIES } from './trophies.js';
   let animateCubes = false;
   let lastCubeSig = '';
   let newProjColor = PALETTE[0].color;
+  let lastPilePos = new Map();   // cube id -> last drawn position, so a reshuffle falls instead of jumping
   let fillSig = '';
   let fillAnimating = false;
   let collapseTopOrigin = null;
   const FILL_CUBES = { focus: 10, short: 5, long: 5 };
+  // time attribution inside the running focus block: [{ taskId, ms }] + the current slice
+  let focusParts = [];
+  let partTaskId = null;
+  let partMs = 0;
 
   const durationMs = (m) => S.settings[m] * 60000;
 
@@ -271,7 +276,14 @@ import { THEMES, TROPHIES } from './trophies.js';
         const p = proj(s.projectId);
         const color = s.color || p.color;
         const baseSec = s.seconds != null ? s.seconds : (s.minutes || 25) * 60;
-        const task = s.taskTitle ? ' · ' + s.taskTitle : '';
+        const split = Array.isArray(s.parts) && s.parts.length > 1
+          ? ' · ' + s.parts
+            .slice()
+            .sort((a, b) => b.seconds - a.seconds)
+            .map((q) => `${Math.max(1, Math.round(q.seconds / 60))} min ${q.taskTitle || 'no task'}`)
+            .join(' · ')
+          : '';
+        const task = split || (s.taskTitle ? ' · ' + s.taskTitle : '');
         const when = new Date(s.ts);
         const stamp = String(when.getFullYear() % 100).padStart(2, '0') + '/'
           + String(when.getMonth() + 1).padStart(2, '0') + '/' + String(when.getDate()).padStart(2, '0');
@@ -391,27 +403,25 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   /* ---------- cube physics: axis-aligned squares, deterministic ----------
      A cube is a square, not a disc: two cubes side by side leave no gap between them,
-     so a falling cube lands on their top instead of wedging in the middle. When its
-     centre comes to rest past the edge of the cube under it, that cube is no longer
-     under the centre of mass: the contact pushes it sideways and it tips off to the
-     floor. The horizontal start comes from the cube id — scattered, but the same pile
-     every render — and a resting cube is never rotated. */
+     so a falling cube lands on their top instead of wedging in the middle. A cube whose
+     centre comes to rest past the edge of its support tips over, slips beside it and
+     falls to the floor. Cubes are laid down oldest first, so a pile that is already
+     there never moves when a new cube arrives — unless the newcomer lands on a cube that
+     was itself sitting on the edge of its support: that one loses its balance, and it
+     and the cubes resting on it fall again. */
   function simulatePile(cubes, fieldW, fieldH) {
     const SZ = 16, HALF = SZ / 2, PAD = 6, SKIN = 1.2;
-    // the tray is as wide as the heap needs (~3 cubes of height), centred in the card:
-    // four cubes form a little stack instead of four tiles lost across the field
-    const wantW = Math.max(SZ * 7, Math.min(fieldW - 2 * PAD, 640, Math.round(cubes.length / 2) * 17));
-    const OFFSET = Math.max(PAD, Math.round((fieldW - wantW) / 2));
-    const minX = OFFSET + HALF, maxX = OFFSET + wantW - HALF;
+    // the tray widens ten cubes at a time: a small heap stays compact, and a heap only
+    // settles again when it crosses a step (not on every new cube)
+    const ZONE = Math.max(SZ * 7, Math.min(fieldW - 2 * PAD, 560, Math.ceil(cubes.length / 10) * 10 * 8.5));
+    const OFFSET = Math.max(PAD, Math.round((fieldW - ZONE) / 2));
+    const minX = OFFSET + HALF, maxX = OFFSET + ZONE - HALF;
     const floorY = fieldH - 2 - HALF;
     const g = 2400, dt = 1 / 120, STEPS = 240;
-    const placed = [];
 
-    // newest first: when the tray is full the oldest cubes stay out of view
-    for (let i = cubes.length - 1; i >= 0; i--) {
-      const h = hash(cubes[i].id);
+    const dropOne = (id, placed) => {
+      const h = hash(id);
       const rx = (h % 8192) / 8192, ry = ((h >>> 13) % 512) / 512;
-
       const b = { x: minX + rx * (maxX - minX), y: -SZ - ry * 110, vx: 0, vy: 0 };
       let rest = 0;
 
@@ -456,9 +466,6 @@ import { THEMES, TROPHIES } from './trophies.js';
 
         // perched with the centre of mass outside its support: it tips over and falls
         if (contact && Math.abs(b.vy) < 60 && Math.abs((b.y + HALF) - (contact.y - HALF)) < 1.8) {
-          // stability: the centre of mass has to sit over a support (or bridge two of
-          // them). Hanging with more than a quarter of its base past the edge, the cube
-          // tips over, slips beside the one it was resting on and falls to the floor.
           let left = false, right = false, near = 99;
 
           for (const p of placed) {
@@ -485,8 +492,7 @@ import { THEMES, TROPHIES } from './trophies.js';
         if (rest > 12) break;
       }
 
-      // a last pass that pushes the new cube out of any remaining overlap, so no two
-      // cubes ever share pixels in the finished pile
+      // a last pass that pushes the new cube out of any remaining overlap
       for (let k = 0; k < 12; k++) {
         let moved = false;
         for (const p of placed) {
@@ -500,19 +506,88 @@ import { THEMES, TROPHIES } from './trophies.js';
         if (!moved) break;
       }
 
-      // no room left above the field: the next cube would stick out of the tray
-      if (b.y - HALF < 2) break;
+      // no room left above the field: this cube stays out of the tray
+      if (b.y - HALF < 2) return null;
 
-      placed.push({ x: b.x, y: b.y });
+      return { x: b.x, y: b.y };
+    };
+
+    /* how far the centre of a cube sits from the nearest thing holding it (Infinity: nothing) */
+    const edgeLoad = (placed, p) => {
+      let near = Infinity;
+      for (const q of placed) {
+        if (q === p) continue;
+        if (Math.abs(q.y - (p.y + SZ)) > 2.5) continue;
+        const off = Math.abs(q.x - p.x);
+        if (off <= HALF + 1) near = Math.min(near, off);
+      }
+      return near;
+    };
+
+    /* the cube and everything resting on it, directly or not */
+    const subtree = (placed, p) => {
+      const set = new Set([p.i]);
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const q of placed) {
+          if (set.has(q.i)) continue;
+          const onTop = placed.some((s) => set.has(s.i)
+            && Math.abs(s.y - (q.y + SZ)) < 2.5 && Math.abs(s.x - q.x) <= HALF + 1);
+          if (onTop) { set.add(q.i); grew = true; }
+        }
+      }
+      return set;
+    };
+
+    const attempt = (list) => {
+      let placed = [];
+      let knocks = 0;
+
+      for (let i = 0; i < list.length; i++) {
+        const r = dropOne(list[i].id, placed);
+        if (!r) return { ok: false, placed: placed.length, placedList: placed };
+        placed.push({ i, x: r.x, y: r.y });
+
+        // the newcomer landed on a cube that was already at the edge of its own support:
+        // that cube loses its balance, and it and what sits on it fall again
+        if (knocks < 24) {
+          const sup = placed.filter((p) => p.i !== i
+            && Math.abs(p.y - (r.y + SZ)) < 2.4 && Math.abs(p.x - r.x) <= HALF + 1);
+          const weak = sup.find((p) => p.y < floorY - 0.5 && edgeLoad(placed, p) > HALF - 3);
+
+          if (weak) {
+            const fallers = subtree(placed, weak);
+            placed = placed.filter((p) => !fallers.has(p.i));
+            Array.from(fallers).sort((a, b) => a - b).forEach((fi) => {
+              const again = dropOne(list[fi].id, placed);
+              if (again) placed.push({ i: fi, x: again.x, y: again.y });
+            });
+            knocks++;
+          }
+        }
+      }
+
+      placed.sort((a, b) => a.i - b.i);
+      return { ok: true, placed: placed.length, placedList: placed };
+    };
+
+    // the tray is finite: keep the newest cubes that all fit, drop the oldest from view
+    let list = cubes;
+    let res = attempt(list);
+    for (let t = 0; t < 8 && !res.ok && res.placed > 0; t++) {
+      list = cubes.slice(cubes.length - res.placed);
+      res = attempt(list);
     }
+    const items = res.placedList;
 
     // a cube that came to rest astride the edge of the one under it leans on that edge:
     // the further past the centre it sits, the steeper the tilt. A supported one stays flat.
-    return placed.map((b, i) => {
+    return items.map((b, idx) => {
       let r = 0;
 
       if (b.y < floorY - 0.5) {
-        const under = placed.filter((p, j) => j !== i
+        const under = items.filter((p, j) => j !== idx
           && Math.abs(p.y - (b.y + SZ)) < 2.5 && Math.abs(p.x - b.x) <= HALF + 1);
         const both = under.some((p) => b.x - p.x < 0) && under.some((p) => b.x - p.x > 0);
 
@@ -572,8 +647,18 @@ import { THEMES, TROPHIES } from './trophies.js';
   }
 
   function recordFocus(seconds, partial) {
-    const task = activeTask();
-    const pid = activeProjectId();
+    const parts = takeFocusParts(seconds);
+    let task = activeTask();
+    let pid = activeProjectId();
+
+    if (parts && parts.length) {
+      // the task that took most of the block gives it its colour, title and estimate
+      const dominant = parts.slice().sort((a, b) => b.seconds - a.seconds)[0];
+      const domTask = S.tasks.find((x) => x.id === dominant.taskId) || null;
+      if (domTask) task = domTask;
+      pid = dominant.projectId || 'none';
+    }
+
     const session = {
       id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       ts: Date.now(),
@@ -586,6 +671,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       overflowMin: 0,
       partial: !!partial,
     };
+    if (parts && parts.length > 1) session.parts = parts;
     S.sessions.push(session);
     if (S.sessions.length === 1) requestPersist();
     if (!partial) {
@@ -684,6 +770,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (status === 'running') {
       remainingMs -= dt;
       elapsedMs += dt;
+      if (mode === 'focus') partMs += dt;
       if (remainingMs <= 0) {
         const over = -remainingMs;
         remainingMs = 0;
@@ -760,6 +847,9 @@ import { THEMES, TROPHIES } from './trophies.js';
     overflowMs = 0;
     overflowSessionId = null;
     stopLoop();
+    focusParts = [];
+    partMs = 0;
+    partTaskId = S.activeTaskId || null;
     persistRuntime();
     render();
   }
@@ -767,6 +857,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   function start() {
     if (status === 'overflow') { leaveOverflow(); return; }
     if (status === 'idle' || status === 'paused') {
+      if (status === 'idle') { focusParts = []; partMs = 0; partTaskId = S.activeTaskId || null; }
       status = 'running';
       startLoop();
       try {
@@ -777,6 +868,41 @@ import { THEMES, TROPHIES } from './trophies.js';
     }
     persistRuntime();
     render();
+  }
+
+  /* the task changed while a focus was running: the time so far stays with the old one */
+  function switchFocusTask(nextId) {
+    if (S.activeTaskId === nextId) return;
+    if ((status === 'running' || status === 'paused') && mode === 'focus' && partMs > 0) {
+      focusParts.push({ taskId: partTaskId, ms: partMs });
+      partMs = 0;
+    }
+    S.activeTaskId = nextId;
+    partTaskId = nextId;
+  }
+
+  /* close the slices of a finished (or left) block into per-task seconds */
+  function takeFocusParts(seconds) {
+    const list = focusParts.slice();
+    if (partMs > 0) list.push({ taskId: partTaskId, ms: partMs });
+    focusParts = [];
+    partMs = 0;
+
+    const total = list.reduce((a, p) => a + p.ms, 0);
+    if (!total) return null;
+
+    const merged = new Map();
+    list.forEach((p) => merged.set(p.taskId, (merged.get(p.taskId) || 0) + p.ms));
+
+    return Array.from(merged.entries()).map(([id, ms]) => {
+      const t = S.tasks.find((x) => x.id === id) || null;
+      return {
+        taskId: id,
+        taskTitle: t ? t.title : null,
+        projectId: t ? (t.projectId || 'none') : 'none',
+        seconds: Math.max(1, Math.round(seconds * (ms / total))),
+      };
+    });
   }
 
   function leavePartial() {
@@ -950,13 +1076,9 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   /* ---------- render: panels (tasks, stats, cubes) ---------- */
   function renderPanels() {
-    const list = $('#taskList');
-    if (!S.tasks.length) {
-      list.innerHTML = '<li class="task-empty">No tasks yet — add one above.</li>';
-    } else {
-      list.innerHTML = S.tasks.map((t) => {
-        const p = proj(t.projectId || 'none');
-        return `
+    const rowHtml = (t) => {
+      const p = proj(t.projectId || 'none');
+      return `
         <li class="task${t.done ? ' is-done' : ''}${t.id === S.activeTaskId ? ' is-active' : ''}" data-id="${t.id}">
           <button class="task-check" type="button" aria-label="${t.done ? 'Mark not done' : 'Mark done'}">${t.done ? '✓' : ''}</button>
           <button class="task-title" type="button" title="Use this task">${escapeHtml(t.title)}</button>
@@ -972,7 +1094,24 @@ import { THEMES, TROPHIES } from './trophies.js';
             </select>
           </span>
         </li>`;
-      }).join('');
+    };
+
+    const list = $('#taskList');
+    const openTasks = S.tasks.filter((t) => !t.done);
+    const doneTasks = S.tasks.filter((t) => t.done);
+
+    if (!openTasks.length) {
+      list.innerHTML = '<li class="task-empty">' + (doneTasks.length ? 'Nothing open — done tasks are below.' : 'No tasks yet — add one above.') + '</li>';
+    } else {
+      list.innerHTML = openTasks.map(rowHtml).join('');
+    }
+
+    const doneGroup = $('#doneGroup');
+    if (doneGroup) {
+      doneGroup.hidden = !doneTasks.length;
+      $('#doneCount').textContent = `Done (${doneTasks.length})`;
+      const doneList = $('#taskDone');
+      if (doneList) doneList.innerHTML = doneTasks.map(rowHtml).join('');
     }
 
     const open = S.tasks.filter((t) => !t.done);
@@ -1019,6 +1158,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     }).join('');
 
     renderProjects();
+    renderTimeViews();
     renderPeriods();
     renderCubes();
     renderLegend();
@@ -1085,6 +1225,67 @@ import { THEMES, TROPHIES } from './trophies.js';
     $('#trophySummary').textContent = `${total} cubes stacked · ${balance()} to spend · ${won} of ${TROPHIES.length} trophies`;
   }
 
+  /* ---------- time by project / by task, over a day, a week or a month ---------- */
+  function rangeStart(range) {
+    const now = new Date();
+    if (range === 'day') return dayStart(0);
+    if (range === 'week') return dayStart(-((now.getDay() + 6) % 7));
+    return new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  }
+
+  function renderTimeViews() {
+    const list = $('#timeList');
+    if (!list) return;
+
+    const tab = S.ui.timeTab === 'tasks' ? 'tasks' : 'projects';
+    const range = ['day', 'week', 'month'].includes(S.ui.timeRange) ? S.ui.timeRange : 'week';
+
+    document.querySelectorAll('#timeTab .chip').forEach((c) => c.classList.toggle('is-on', c.dataset.tab === tab));
+    document.querySelectorAll('#timeRange .chip').forEach((c) => c.classList.toggle('is-on', c.dataset.range === range));
+
+    const from = rangeStart(range);
+    const totals = new Map();
+    const add = (key, name, color, seconds) => {
+      const cur = totals.get(key) || { name, color, seconds: 0 };
+      cur.seconds += seconds;
+      totals.set(key, cur);
+    };
+
+    S.sessions.forEach((s) => {
+      if (s.ts < from) return;
+      const over = s.overflowSeconds != null ? s.overflowSeconds : (s.overflowMin || 0) * 60;
+
+      if (Array.isArray(s.parts) && s.parts.length) {
+        // a block shared between tasks: each slice counts for its own task
+        s.parts.forEach((part, i) => {
+          const sec = part.seconds + (i === 0 ? over : 0);
+          const pr = proj(part.projectId || 'none');
+          if (tab === 'tasks') add('t:' + (part.taskTitle || '—'), part.taskTitle || 'No task', pr.color, sec);
+          else add('p:' + pr.id, pr.name, pr.color, sec);
+        });
+        return;
+      }
+
+      const pr = proj(s.projectId || 'none');
+      const sec = sessionSeconds(s);
+      if (tab === 'tasks') add('t:' + (s.taskTitle || '—'), s.taskTitle || 'No task', pr.color, sec);
+      else add('p:' + pr.id, pr.name, pr.color, sec);
+    });
+
+    const rows = [...totals.values()].filter((r) => r.seconds > 0).sort((a, b) => b.seconds - a.seconds);
+    const empty = $('#timeEmpty');
+    if (empty) empty.hidden = rows.length > 0;
+
+    const max = rows.length ? rows[0].seconds : 1;
+    list.innerHTML = rows.slice(0, 8).map((r) => `
+      <li class="time-row">
+        <i class="time-dot" style="--c:${r.color}"></i>
+        <span class="time-name">${escapeHtml(r.name)}</span>
+        <span class="time-bar"><b style="width:${Math.max(3, Math.round((r.seconds / max) * 100))}%;--c:${r.color}"></b></span>
+        <span class="time-val">${fmtDur(r.seconds)}</span>
+      </li>`).join('');
+  }
+
   function renderProjects() {
     $('#projList').innerHTML = S.projects.map((p) => `
       <li class="proj-row" data-id="${p.id}">
@@ -1114,12 +1315,16 @@ import { THEMES, TROPHIES } from './trophies.js';
     let shown = cubes.length > cap ? cubes.slice(cubes.length - cap) : cubes;
 
     let pile = null;
+    const prevPile = lastPilePos;
+
     if (!grid) {
-      // the simulation settles the newest cubes first and stops when the tray is full
-      const settled = simulatePile(shown, w, h);
-      const drawn = settled.length;
-      shown = shown.slice(shown.length - drawn);
-      pile = settled.reverse();
+      // the simulation keeps the newest cubes it can fit; the rest stay out of the tray
+      const items = simulatePile(shown, w, h);
+      shown = shown.slice(shown.length - items.length);
+      pile = items;
+      lastPilePos = new Map(shown.map((c, i) => [c.id, { x: pile[i].x, y: pile[i].y, r: pile[i].r }]));
+    } else {
+      lastPilePos = new Map();
     }
 
     field.innerHTML = shown.map((c, i) => {
@@ -1127,6 +1332,27 @@ import { THEMES, TROPHIES } from './trophies.js';
       if (!grid) style += `;--x:${pile[i].x.toFixed(1)}px;--y:${pile[i].y.toFixed(1)}px;--r:${pile[i].r.toFixed(1)}deg`;
       return `<span class="cube${c.pale ? ' is-pale' : ''}" data-id="${c.id}" data-tip="${escapeHtml(c.tip)}" style="${style}"></span>`;
     }).join('');
+
+    // when the heap settles again (a cube pushed it, the tray widened), the cubes that
+    // moved fall into their new place instead of jumping there
+    if (!grid && !reducedMotion()) {
+      const els = Array.from(field.children);
+      shown.forEach((c, i) => {
+        const p = prevPile.get(c.id);
+        if (!p) return;
+        const dx = p.x - pile[i].x, dy = p.y - pile[i].y;
+        if (Math.abs(dx) < 1.5 && Math.abs(dy) < 1.5 && Math.abs((p.r || 0) - pile[i].r) < 2) return;
+        const el = els[i];
+        if (!el) return;
+        el.animate(
+          [
+            { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${(p.r || 0).toFixed(1)}deg)` },
+            { transform: `translate(0, 0) rotate(${pile[i].r.toFixed(1)}deg)` },
+          ],
+          { duration: 420, delay: i * 6, easing: 'cubic-bezier(.3,.05,.6,1)' }
+        );
+      });
+    }
 
     // a cube that just arrived falls from the clock
     if (pendingDrop) {
@@ -1486,6 +1712,24 @@ import { THEMES, TROPHIES } from './trophies.js';
   $('#btnSkip').addEventListener('click', skip);
   $('#btnReset').addEventListener('click', resetTimer);
   $('#btnArrange').addEventListener('click', toggleArrange);
+  $('#timeTab').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tab]');
+    if (!b || b.dataset.tab === S.ui.timeTab) return;
+    S.ui.timeTab = b.dataset.tab;
+    save(); panelsDirty = true; render();
+  });
+  $('#timeRange').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-range]');
+    if (!b || b.dataset.range === S.ui.timeRange) return;
+    S.ui.timeRange = b.dataset.range;
+    save(); panelsDirty = true; render();
+  });
+  $('#clearDone').addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    S.tasks = S.tasks.filter((t) => !t.done);
+    if (!S.tasks.some((t) => t.id === S.activeTaskId)) S.activeTaskId = (S.tasks[0] || {}).id || null;
+    save(); panelsDirty = true; render();
+  });
   $('#cubePeriods').addEventListener('click', (e) => {
     const b = e.target.closest('[data-period]');
     if (!b || b.dataset.period === cubePeriod()) return;
@@ -1521,10 +1765,10 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (e.target.closest('.task-check')) {
       task.done = !task.done;
       if (task.done && S.activeTaskId === id) {
-        S.activeTaskId = (S.tasks.find((t) => !t.done) || {}).id || null;
+        switchFocusTask((S.tasks.find((t) => !t.done && t.id !== id) || S.tasks.find((t) => !t.done) || {}).id || null);
       }
     } else if (e.target.closest('.task-title')) {
-      S.activeTaskId = id;
+      switchFocusTask(id);
     } else if (e.target.closest('.est-btn')) {
       const act = e.target.closest('.est-btn').dataset.act;
       task.estimate = Math.min(12, Math.max(1, task.estimate + (act === 'inc' ? 1 : -1)));

@@ -385,17 +385,21 @@ kbd {
 .trophies-head .eyebrow { display: block; margin-top: 3px; }
 .theme-filter { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .theme-filter .chip,
-.cube-periods .chip {
+.cube-periods .chip,
+.time-head .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px;
   border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer;
   font-family: var(--mono); font-size: 11px; letter-spacing: .02em;
 }
 .theme-filter .chip i,
-.cube-periods .chip i { font-style: normal; color: var(--muted); }
+.cube-periods .chip i,
+.time-head .chip i { font-style: normal; color: var(--muted); }
 .theme-filter .chip.is-on,
-.cube-periods .chip.is-on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.cube-periods .chip.is-on,
+.time-head .chip.is-on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .theme-filter .chip.is-on i,
-.cube-periods .chip.is-on i { color: var(--accent); }
+.cube-periods .chip.is-on i,
+.time-head .chip.is-on i { color: var(--accent); }
 .trophy-theme h3 {
   margin: 20px 0 0; font-family: var(--serif); font-weight: 400; font-size: 17px;
   display: flex; align-items: baseline; gap: 8px;
@@ -524,3 +528,24 @@ footer a { color: var(--muted); }
   color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   border-radius: 999px; padding: 2px 7px;
 }
+
+/* time by project / by task */
+.time-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.time-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.time-head .seg { display: flex; gap: 4px; }
+.time-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 7px; }
+.time-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 96px 62px; align-items: center; gap: 8px; font-size: 13px; }
+.time-dot { width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+.time-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.time-bar { height: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; }
+.time-bar b { display: block; height: 100%; border-radius: 3px; background: var(--c); }
+.time-val { font-family: var(--mono); font-size: 11px; color: var(--muted); text-align: right; }
+.time-empty { margin: 12px 0 0; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+
+/* finished tasks folded away */
+.done-group { margin-top: 14px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.done-group summary { cursor: pointer; display: flex; align-items: center; gap: 10px; font-family: var(--mono);
+  font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.done-group summary::marker { color: var(--muted); }
+.done-group .linky { font-size: 11px; }
+.task-list-done { margin-top: 10px; }

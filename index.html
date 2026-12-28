@@ -78,6 +78,10 @@
       <button class="btn small" type="submit">Add</button>
     </form>
     <ul class="task-list" id="taskList"></ul>
+    <details class="done-group" id="doneGroup" hidden>
+      <summary><span id="doneCount">Done (0)</span> <button class="linky" id="clearDone" type="button">Clear done</button></summary>
+      <ul class="task-list task-list-done" id="taskDone"></ul>
+    </details>
   </section>
 
   <section class="card cubes" aria-label="Cubes" data-gamif>
@@ -114,6 +118,21 @@
         <div><div class="stat-figure" id="statStreak">0</div><span class="stat-label">day streak</span></div>
       </div>
       <div class="bars" id="bars" aria-hidden="true"></div>
+      <div class="time-block">
+        <div class="time-head">
+          <div class="seg" id="timeTab" role="tablist" aria-label="Group by">
+            <button class="chip is-on" type="button" data-tab="projects">Projects</button>
+            <button class="chip" type="button" data-tab="tasks">Tasks</button>
+          </div>
+          <div class="seg" id="timeRange" role="tablist" aria-label="Period">
+            <button class="chip is-on" type="button" data-range="day">Day</button>
+            <button class="chip" type="button" data-range="week">Week</button>
+            <button class="chip" type="button" data-range="month">Month</button>
+          </div>
+        </div>
+        <ul class="time-list" id="timeList"></ul>
+        <p class="time-empty" id="timeEmpty" hidden>No focus time in this period.</p>
+      </div>
       <p class="stats-life" id="statLife"></p>
     </section>
 
