@@ -2686,12 +2686,14 @@ import { THEMES, TROPHIES } from './trophies.js';
 
       const local = syncSnapshot();
       const merged = remote ? mergeSnapshot(local, remote) : local;
-      const changed = JSON.stringify(merged) !== JSON.stringify(remote || null);
+      const changedLocal = JSON.stringify(merged) !== JSON.stringify(local);
+      const changedRemote = JSON.stringify(merged) !== JSON.stringify(remote || null);
       let version = got.json.version || 0;
 
-      if (remote && changed) applySnapshot(merged);
+      // what the server had adds something we did not have: take it in
+      if (remote && changedLocal) applySnapshot(merged);
 
-      if (changed) {
+      if (changedRemote) {
         let blob = await syncEncrypt(key, syncSnapshot());
         let put = await syncCall({ code: cfg.code, op: 'put', blob, baseVersion: version });
         if (put.status === 409 && put.json && put.json.blob) {
@@ -2709,7 +2711,9 @@ import { THEMES, TROPHIES } from './trophies.js';
       refreshSyncUi();
       setSyncStatus('Synced at ' + new Date().toLocaleTimeString());
     } catch (e) {
-      setSyncStatus('Sync failed (' + (e && e.message ? e.message : 'error') + ') — will retry');
+      const why = e && e.name === 'OperationError' ? 'wrong secret phrase or unreadable vault'
+        : (e && e.message ? e.message : 'error');
+      setSyncStatus('Sync failed (' + why + ') — will retry');
     } finally {
       syncing = false;
     }
@@ -2750,7 +2754,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v29';
+  const APP_VERSION = 'v30';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
