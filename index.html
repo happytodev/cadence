@@ -75,6 +75,8 @@
     </div>
     <form class="task-form" id="taskForm">
       <input id="taskInput" type="text" placeholder="Add a task, press Enter" autocomplete="off">
+      <select id="taskProject" class="task-pick" aria-label="Project for the new task"></select>
+      <input id="taskProjectNew" type="text" placeholder="New project name" maxlength="20" autocomplete="off" hidden>
       <button class="btn small" type="submit">Add</button>
     </form>
     <ul class="task-list" id="taskList"></ul>

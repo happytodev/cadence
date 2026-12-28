@@ -215,7 +215,13 @@ kbd {
 .tasks-head h2, .stats h2, .settings h2, .cubes h2, .sheet h2 {
   margin: 0; font-family: var(--serif); font-weight: 400; font-size: 20px;
 }
-.task-form { display: flex; gap: 8px; margin-top: 14px; }
+.task-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.task-form input#taskProjectNew { flex: 1 1 100%; }
+.task-pick {
+  font-family: var(--mono); font-size: 11px; color: var(--ink); max-width: 130px;
+  border: 1px solid var(--line); border-left: 4px solid var(--c, #8b8578);
+  border-radius: 9px; padding: 6px 4px; background: transparent;
+}
 .task-form input {
   flex: 1; min-width: 0; background: transparent;
   border: 1px solid var(--line); border-radius: 9px; padding: 9px 12px;

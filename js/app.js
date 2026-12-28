@@ -225,6 +225,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   let lastCubeSig = '';
   let newProjColor = PALETTE[0].color;
   let lastPilePos = new Map();   // cube id -> last drawn position, so a reshuffle falls instead of jumping
+  let newTaskProject = 'none';   // project chosen in the add-task form
   let fillSig = '';
   let fillAnimating = false;
   let collapseTopOrigin = null;
@@ -285,7 +286,7 @@ import { THEMES, TROPHIES } from './trophies.js';
           : '';
         const task = split || (s.taskTitle ? ' · ' + s.taskTitle : '');
         const when = new Date(s.ts);
-        const stamp = String(when.getFullYear() % 100).padStart(2, '0') + '/'
+        const stamp = String(when.getFullYear()) + '/'
           + String(when.getMonth() + 1).padStart(2, '0') + '/' + String(when.getDate()).padStart(2, '0');
         out.push({
           id: s.id, projectId: s.projectId, color, pale: false, seconds: baseSec,
@@ -1158,6 +1159,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     }).join('');
 
     renderProjects();
+    renderTaskProjectPick();
     renderTimeViews();
     renderPeriods();
     renderCubes();
@@ -1284,6 +1286,24 @@ import { THEMES, TROPHIES } from './trophies.js';
         <span class="time-bar"><b style="width:${Math.max(3, Math.round((r.seconds / max) * 100))}%;--c:${r.color}"></b></span>
         <span class="time-val">${fmtDur(r.seconds)}</span>
       </li>`).join('');
+  }
+
+  /* project picker of the add-task form: every project, plus “new project…” */
+  function renderTaskProjectPick() {
+    const sel = $('#taskProject');
+    if (!sel) return;
+
+    if (newTaskProject !== '__new' && !S.projects.some((p) => p.id === newTaskProject)) newTaskProject = 'none';
+
+    sel.innerHTML = S.projects.map((p) =>
+      `<option value="${p.id}"${p.id === newTaskProject ? ' selected' : ''}>${escapeHtml(p.name)}</option>`
+    ).join('') + `<option value="__new"${newTaskProject === '__new' ? ' selected' : ''}>＋ New project…</option>`;
+    sel.value = newTaskProject;
+
+    sel.style.setProperty('--c', proj(newTaskProject === '__new' ? 'none' : newTaskProject).color);
+
+    const fresh = $('#taskProjectNew');
+    if (fresh) fresh.hidden = newTaskProject !== '__new';
   }
 
   function renderProjects() {
@@ -1749,11 +1769,49 @@ import { THEMES, TROPHIES } from './trophies.js';
     const input = $('#taskInput');
     const title = input.value.trim();
     if (!title) return;
+
+    // the project picked in the form — a new one is created on the spot, with the
+    // first colour of the palette nobody uses yet
+    let pid = 'none';
+
+    if (newTaskProject === '__new') {
+      const fresh = $('#taskProjectNew');
+      const name = (fresh ? fresh.value : '').trim().slice(0, 20);
+
+      if (name) {
+        const existing = S.projects.find((p) => p.name.toLowerCase() === name.toLowerCase());
+
+        if (existing) {
+          pid = existing.id;
+        } else {
+          const used = new Set(S.projects.map((p) => p.color.toLowerCase()));
+          const pick = PALETTE.find((c) => !used.has(c.color.toLowerCase())) || PALETTE[S.projects.length % PALETTE.length];
+          const np = { id: 'p' + Date.now().toString(36), name, color: pick.color };
+          S.projects.push(np);
+          pid = np.id;
+        }
+
+        if (fresh) fresh.value = '';
+        newTaskProject = pid;
+      }
+    } else if (S.projects.some((p) => p.id === newTaskProject)) {
+      pid = newTaskProject;
+    }
+
     const id = Date.now();
-    S.tasks.push({ id, title, estimate: 1, done: false, projectId: 'none' });
+    S.tasks.push({ id, title, estimate: 1, done: false, projectId: pid });
     if (!S.activeTaskId) S.activeTaskId = id;
     input.value = '';
     save(); panelsDirty = true; render();
+  });
+
+  $('#taskProject').addEventListener('change', (e) => {
+    newTaskProject = e.target.value;
+    renderTaskProjectPick();
+    if (newTaskProject === '__new') {
+      const fresh = $('#taskProjectNew');
+      if (fresh) fresh.focus();
+    }
   });
 
   $('#taskList').addEventListener('click', (e) => {
