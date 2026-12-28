@@ -81,7 +81,7 @@ kbd {
 
 /* --- header --- */
 .top {
-  max-width: 1060px; margin: 0 auto; padding: 16px 18px 8px;
+  max-width: 720px; margin: 0 auto; padding: 16px 18px 8px;
   display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
 }
 .brand h1 {
@@ -93,7 +93,7 @@ kbd {
 
 /* --- shell --- */
 .shell {
-  max-width: 1060px; margin: 0 auto; padding: 12px 18px 34px;
+  max-width: 720px; margin: 0 auto; padding: 12px 18px 34px;
   display: grid; gap: 14px;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas: "timer tasks" "cubes stats" "trophies trophies" "settings settings";
@@ -187,7 +187,7 @@ kbd {
 
 .clock {
   font-family: var(--mono); font-variant-numeric: tabular-nums;
-  font-size: clamp(52px, 8.2vw, 92px); line-height: 1;
+  font-size: clamp(44px, 5.2vw, 58px); line-height: 1;
   letter-spacing: -.03em;
 }
 .clock.is-overflow { color: var(--accent); }
@@ -470,7 +470,7 @@ footer {
   font-family: var(--mono); font-size: 11px; color: var(--muted);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "timer" "tasks" "cubes" "stats" "trophies" "settings";
@@ -502,7 +502,7 @@ footer {
   font-family: var(--mono); font-size: 12px; line-height: 1.6; color: var(--muted);
 }
 .welcome {
-  max-width: 1120px; margin: 4px auto 0; padding: 14px 18px;
+  max-width: 720px; margin: 4px auto 0; padding: 14px 18px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
   display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
 }
@@ -611,7 +611,7 @@ footer a { color: var(--muted); }
 .now-count .pips b.over {
   background: var(--fluo); box-shadow: 0 0 7px color-mix(in srgb, var(--fluo) 65%, transparent);
 }
-@media (max-width: 760px) {
+@media (max-width: 640px) {
   .now-side { justify-items: start; }
 }
 
@@ -623,3 +623,50 @@ footer a { color: var(--muted); }
   background: linear-gradient(to top, var(--pc) calc(var(--b, 0) * 100%), transparent calc(var(--b, 0) * 100%));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc) 45%, var(--line));
 }
+
+/* ---------- “Working on” + Buddy the mascot ---------- */
+.state-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.state-row .state { flex: 1 1 auto; min-width: 0; }
+.mascot-wrap { flex: 0 0 auto; margin: -2px 0 -4px 0; }
+.mascot-wrap[hidden] { display: none; }
+.mascot { display: block; overflow: visible; }
+.mascot .cube-body { fill: var(--accent); stroke: color-mix(in srgb, var(--accent) 68%, #000); stroke-width: 1.6; }
+.mascot .limb { fill: var(--accent); stroke: color-mix(in srgb, var(--accent) 68%, #000); stroke-width: 1.4; }
+.mascot .sprout { fill: #9cc598; stroke: #5f8a3a; stroke-width: 1.4; }
+.mascot .spark { fill: #c08a2e; opacity: 0; }
+.mascot .zzz { fill: var(--muted); opacity: 0; }
+.mascot .lid { opacity: 0; }
+.mascot .body { transform-origin: 32px 54px; }
+
+.mascot.m-idle .body { animation: m-bob 3.4s ease-in-out infinite; }
+.mascot.m-idle .eye { animation: m-blink 4.2s infinite; transform-origin: center; transform-box: fill-box; }
+.mascot.m-focus .body { animation: m-sway 5s ease-in-out infinite; }
+.mascot.m-focus .eye { transform: scaleY(.55); transform-origin: center; transform-box: fill-box; }
+.mascot.m-break .body { animation: m-breathe 4s ease-in-out infinite; }
+.mascot.m-break .eye { opacity: 0; }
+.mascot.m-break .lid { opacity: 1; }
+.mascot.m-break .zzz { opacity: 1; animation: m-float 2.6s ease-in-out infinite; }
+.mascot.m-done .body { animation: m-hop .9s cubic-bezier(.3,0,.4,1) 3; }
+.mascot.m-done .spark { animation: m-sparkle 1s ease-in-out 3; }
+
+@keyframes m-bob { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-2.5px) } }
+@keyframes m-hop { 0%,100% { transform: translateY(0) scaleY(1) } 35% { transform: translateY(-10px) scaleY(1.04) } 60% { transform: translateY(0) scaleY(.94) } }
+@keyframes m-sway { 0%,100% { transform: rotate(-1.4deg) } 50% { transform: rotate(1.4deg) } }
+@keyframes m-breathe { 0%,100% { transform: scale(1) } 50% { transform: scale(1.03) } }
+@keyframes m-blink { 0%, 92%, 100% { transform: scaleY(1) } 95% { transform: scaleY(.12) } }
+@keyframes m-sparkle { 0%,100% { opacity: 0; transform: scale(.6) } 50% { opacity: 1; transform: scale(1) } }
+@keyframes m-float { 0% { transform: translate(0,0); opacity: 0 } 30% { opacity: 1 } 100% { transform: translate(7px,-14px); opacity: 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .mascot, .mascot .body, .mascot .eye, .mascot .spark, .mascot .zzz { animation: none !important; }
+}
+@media (max-width: 640px) {
+  .mascot-wrap { display: none; }
+}
+
+/* the clock tag must not overflow the card at the 720 px shell */
+.clock-tag { min-width: 0; max-width: 86px; white-space: normal; line-height: 1.3; }
+.clock-row { min-width: 0; }
+.clock { min-width: 0; }
+
+.clock-row { gap: 10px; }
+.clock-tag { max-width: 78px; font-size: 9.5px; padding-bottom: 6px; }

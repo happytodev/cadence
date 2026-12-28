@@ -86,6 +86,9 @@ No account, no server, no ads, no telemetry.
 
 | D-54 | The forecast is a time budget | answered | a finished block hands its seconds to **each task it touched** (`chargeTaskTime`); a task banks `bankMs` and every full `S.settings.focus` minutes consumes one **planned** pomodoro (`estimate--`, `spent++`, then `over++` past the plan). A task planned 2 × 25 min is therefore done after exactly 50 min of real work, even spread across blocks: 12.5 min (half a block) + 25 min = 37.5 → 1 done, 12.5 banked. The strip shows the bank on the next pip (`b.off.is-part`, `--b` = fraction) and in the text (`13 min in`). Partial blocks stay excluded (no cube, no bank). |
 
+| D-55 | Buddy the mascot + 720 px shell | answered | Buddy (prototype option B: cube, arms, feet, sprout, blush; eyelids closed in break) lives in the timer card next to `#stateLine` (`.state-row`, `.mascot-wrap[data-gamif]`, 46 px), coloured by `--accent`; `renderTimer()` sets `mascot.m-idle` (bob + blink), `m-focus` (narrow eyes + sway), `m-break` (lids, zz, breathe), `m-done` (3 hops + sparkles, during overflow); hidden under 640 px and when gamification is off; animations off with `prefers-reduced-motion`. Layout: `.top`, `.welcome` and `.shell` all capped at **720 px** (half of a 1440 screen), grid keeps 2 columns down to **640 px**, clock `clamp(44px, 5.2vw, 58px)`, `.clock-tag` max 78 px so it never collides with the digits. |
+| D-56 | Updates land on the first reload | answered | the service worker fetches with `cache: 'no-cache'` (HTTP revalidation) so a new deploy is never masked by the browser's HTTP cache; `APP_VERSION` in `app.js` is printed in the footer `#appVer` so the running build can be checked at a glance (bump it with `CACHE`). |
+
 ## 3. Goals (V1)
 
 - Start a focus session in one action; keyboard-first on desktop (Space, 1/2/3).

@@ -1158,6 +1158,15 @@ import { THEMES, TROPHIES } from './trophies.js';
     };
     stateLine.textContent = texts[status][mode];
 
+    // Buddy the mascot: focusing (narrow eyes), break (asleep), done (hops 3 times)
+    const mascotEl = $('#mascot');
+    if (mascotEl) {
+      const mood = status === 'running' ? (mode === 'focus' ? 'focus' : 'break')
+        : status === 'overflow' ? 'done'
+          : 'idle';
+      mascotEl.setAttribute('class', 'mascot m-' + mood);
+    }
+
     document.querySelectorAll('.mode').forEach((b) => {
       const on = b.dataset.mode === mode;
       b.classList.toggle('is-active', on);
@@ -2405,6 +2414,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
+  const APP_VERSION = 'v24';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -2503,6 +2513,8 @@ import { THEMES, TROPHIES } from './trophies.js';
     updateWelcome();
     storageInfo();
     if (S.sessions.length) requestPersist();
+    const verEl = $('#appVer');
+    if (verEl) verEl.textContent = APP_VERSION;
     if (S.profile && S.profile.avatar) {
       avatarImg = new Image();
       avatarImg.src = S.profile.avatar;

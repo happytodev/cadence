@@ -4,7 +4,7 @@
 // that were just deployed (a cache-first rule once left a browser with a new HTML and an
 // old app.js, and the app rendered nothing). Offline, the cached copy takes over.
 // Bump CACHE when you ship new files: the previous cache is dropped on activate.
-const CACHE = 'cadence-v23';
+const CACHE = 'cadence-v24';
 const ASSETS = [
   './',
   './index.html',
@@ -45,7 +45,7 @@ self.addEventListener('fetch', (event) => {
   // navigations: network, then the cached shell
   if (req.mode === 'navigate') {
     event.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((cache) => cache.put('./index.html', copy));
@@ -58,7 +58,7 @@ self.addEventListener('fetch', (event) => {
 
   // assets: network first (fresh deploy wins), cache as the offline fallback
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();

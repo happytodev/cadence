@@ -53,7 +53,34 @@
       <div class="clock" id="clock" role="timer">25:00</div>
       <span class="eyebrow clock-tag" id="clockTag">focus · 25 min</span>
     </div>
-    <p class="state" id="stateLine">Ready when you are.</p>
+    <div class="state-row">
+      <p class="state" id="stateLine">Ready when you are.</p>
+      <!-- Buddy, the cube mascot: idle, focusing, break, done -->
+      <div class="mascot-wrap" data-gamif aria-hidden="true">
+        <svg id="mascot" class="mascot m-idle" viewBox="0 0 64 64" width="46" height="46">
+          <g class="body">
+            <path class="sprout" d="M22 15 q3 -8 8 -9 q-1 6 1 9"/>
+            <rect class="limb" x="4" y="28" width="7" height="13" rx="3.5"/>
+            <rect class="limb" x="53" y="28" width="7" height="13" rx="3.5"/>
+            <rect class="cube-body" x="12" y="16" width="40" height="36" rx="9"/>
+            <rect x="18" y="21" width="11" height="4" rx="2" fill="#fff" opacity=".22"/>
+            <ellipse cx="19" cy="41" rx="4" ry="2.6" fill="#a35d7a" opacity=".55"/>
+            <ellipse cx="45" cy="41" rx="4" ry="2.6" fill="#a35d7a" opacity=".55"/>
+            <rect class="eye" x="22" y="31" width="5" height="6" rx="2.5" fill="#231f19"/>
+            <rect class="eye" x="37" y="31" width="5" height="6" rx="2.5" fill="#231f19"/>
+            <path class="lid" d="M22.4 35.5 q2.3 2.8 4.7 0 M36.9 35.5 q2.3 2.8 4.7 0" fill="none" stroke="#231f19" stroke-width="1.8" stroke-linecap="round"/>
+            <path class="mouth" d="M28 43 q4 3 8 0" fill="none" stroke="#231f19" stroke-width="2" stroke-linecap="round"/>
+            <rect class="limb" x="20" y="52" width="8" height="5" rx="2"/>
+            <rect class="limb" x="36" y="52" width="8" height="5" rx="2"/>
+          </g>
+          <g class="spark">
+            <rect x="52" y="8" width="4" height="4" rx="1"/>
+            <rect x="4" y="16" width="3" height="3" rx="1"/>
+          </g>
+          <text class="zzz" x="46" y="16" font-family="Georgia, serif" font-size="12">z</text>
+        </svg>
+      </div>
+    </div>
     <div class="cycles-row">
       <div class="cycles" id="cycles" aria-label="Sessions in current cycle"></div>
       <span class="info-tip" tabindex="0" role="button" aria-label="What do these dots mean?">i<span class="info-bubble" role="tooltip">One dot per finished focus block. After 4 blocks the next break is the long one, and the dots start again when it ends.</span></span>
@@ -266,7 +293,7 @@
 <footer>
   <button class="linky" id="footerAbout" type="button">About</button> ·
   <a href="https://github.com/happytodev/cadence" target="_blank" rel="noopener">Source</a> ·
-  offline PWA · local-first · no account · no tracking · MIT licence
+  offline PWA · local-first · no account · no tracking · MIT licence · <span id="appVer"></span>
 </footer>
 
 <noscript><p style="padding:20px">Cadence is a local-first web app and needs JavaScript. Nothing is sent to a server.</p></noscript>
