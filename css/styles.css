@@ -693,3 +693,12 @@ footer a { color: var(--muted); }
 body.is-follower .timer, body.is-follower .tasks { opacity: .72; }
 body.is-follower .timer button, body.is-follower .timer select, body.is-follower .timer input,
 body.is-follower .tasks button, body.is-follower .tasks select, body.is-follower .tasks input { pointer-events: none; }
+
+/* sync between devices */
+.sync-form { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.sync-form input {
+  flex: 1 1 150px; min-width: 0; font-family: var(--mono); font-size: 12px;
+  border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; background: transparent;
+}
+.sync-form[hidden] { display: none; }
+#syncRow { gap: 10px; }

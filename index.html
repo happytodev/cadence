@@ -196,6 +196,23 @@
             <div class="set-row"><label for="setShare">Share anonymous counts with the Cadence community</label><input id="setShare" type="checkbox"></div>
             <p class="data-note">Optional, off by default. One small ping per finished pomodoro to cadence.happyto.dev: how many, how long, and a random device id so Cadencers can be counted (the server keeps only a keyed hash of it, never the id itself). No task, no project, no IP kept.</p>
 
+            <div class="proj-block">
+              <div class="set-row"><span class="eyebrow">Sync between your devices</span></div>
+              <p class="data-note">End-to-end encrypted: your secret phrase never leaves this device and the server only stores a blob it cannot read. Create a code here, then join with the same code and phrase on your phone or tablet.</p>
+              <div class="sync-form" id="syncForm">
+                <input id="syncCode" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="14" autocomplete="off" spellcheck="false">
+                <input id="syncPass" type="password" placeholder="Secret phrase" autocomplete="new-password">
+                <button class="btn small" id="syncCreate" type="button">Create code</button>
+                <button class="btn small" id="syncJoin" type="button">Join</button>
+              </div>
+              <div class="data-row" id="syncRow" hidden>
+                <span class="eyebrow" id="syncState"></span>
+                <button class="btn small" id="syncNow" type="button">Sync now</button>
+                <button class="btn small" id="syncOff" type="button">Disconnect</button>
+              </div>
+              <p class="data-note" id="syncStatus"></p>
+            </div>
+
             <div class="set-row"><span class="eyebrow">Accent</span>
               <span class="accent-swatches" role="group" aria-label="Accent colour">
                 <button class="accent-swatch is-on" data-accent="brick" type="button" title="brick" aria-label="brick"></button>

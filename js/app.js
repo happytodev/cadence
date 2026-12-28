@@ -804,6 +804,7 @@ import { THEMES, TROPHIES } from './trophies.js';
         chargeTaskTime(task.id, Math.round(seconds));
       }
       if (S.settings.shareCounts) queuePing(session);
+      if (syncCfg() && !follower) window.setTimeout(() => syncNow(), 1500);
     }
     save();
     panelsDirty = true;
@@ -817,6 +818,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     const t = S.tasks.find((x) => x.id === taskId);
     if (!t || !(seconds > 0)) return;
     const focusMs = durationMs('focus');
+    t.updatedAt = Date.now();
     t.bankMs = (t.bankMs || 0) + Math.round(seconds * 1000);
     while (t.bankMs >= focusMs) {
       t.bankMs -= focusMs;
@@ -2139,6 +2141,8 @@ import { THEMES, TROPHIES } from './trophies.js';
   });
   $('#clearDone').addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation();
+    S.deleted = S.deleted || { tasks: [], projects: [] };
+    S.tasks.filter((t) => t.done).forEach((t) => S.deleted.tasks.push(t.id));
     S.tasks = S.tasks.filter((t) => !t.done);
     if (!S.tasks.some((t) => t.id === S.activeTaskId)) switchFocusTask((S.tasks[0] || {}).id || null);
     save(); panelsDirty = true; render();
@@ -2192,7 +2196,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     }
 
     const id = Date.now();
-    S.tasks.push({ id, title, estimate: 1, done: false, projectId: pid });
+    S.tasks.push({ id, title, estimate: 1, done: false, projectId: pid, updatedAt: id });
     if (!S.activeTaskId) switchFocusTask(id);
     input.value = '';
     save(); panelsDirty = true; render();
@@ -2223,6 +2227,7 @@ import { THEMES, TROPHIES } from './trophies.js';
 
     if (e.target.closest('.task-check')) {
       task.done = !task.done;
+      task.updatedAt = Date.now();
       if (task.done && S.activeTaskId === id) {
         switchFocusTask((S.tasks.find((t) => !t.done && t.id !== id) || S.tasks.find((t) => !t.done) || {}).id || null);
       }
@@ -2233,6 +2238,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       task.estimate = Math.min(12, Math.max(1, task.estimate + (act === 'inc' ? 1 : -1)));
     } else return;
 
+    task.updatedAt = Date.now();
     save(); panelsDirty = true; render();
   }
 
@@ -2243,6 +2249,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     const task = S.tasks.find((t) => t.id === Number(li.dataset.id));
     if (!task) return;
     task.projectId = sel.value;
+    task.updatedAt = Date.now();
     save(); panelsDirty = true; render();
   }
 
@@ -2295,8 +2302,10 @@ import { THEMES, TROPHIES } from './trophies.js';
     const row = del.closest('.proj-row');
     const project = S.projects.find((p) => p.id === row.dataset.id);
     if (!project || project.locked) return;
+    S.deleted = S.deleted || { tasks: [], projects: [] };
+    S.deleted.projects.push(project.id);
     S.projects = S.projects.filter((p) => p.id !== project.id);
-    S.tasks.forEach((t) => { if (t.projectId === project.id) t.projectId = 'none'; });
+    S.tasks.forEach((t) => { if (t.projectId === project.id) { t.projectId = 'none'; t.updatedAt = Date.now(); } });
     save(); panelsDirty = true; render();
   });
 
@@ -2513,8 +2522,235 @@ import { THEMES, TROPHIES } from './trophies.js';
   window.addEventListener('pagehide', flushSave);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
+  /* ---------- encrypted sync between devices ----------
+     Everything is encrypted here with a key derived from the sync code + the secret
+     phrase; the server only ever sees a base64 blob and a version number. */
+  const SYNC_STORE = 'cadence.sync';
+  const syncCfg = () => { try { return JSON.parse(localStorage.getItem(SYNC_STORE) || 'null'); } catch { return null; } };
+  const setSyncCfg = (c) => { try { if (c) localStorage.setItem(SYNC_STORE, JSON.stringify(c)); else localStorage.removeItem(SYNC_STORE); } catch {} };
+  const normCode = (s) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const b64enc = (buf) => { let out = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i++) out += String.fromCharCode(b[i]); return btoa(out); };
+  const b64dec = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+  async function syncDerive(pass, code) {
+    const enc = new TextEncoder();
+    const salt = await crypto.subtle.digest('SHA-256', enc.encode('cadence-sync:' + normCode(code)));
+    const material = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 300000, hash: 'SHA-256' }, material,
+      { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
+    return b64enc(await crypto.subtle.exportKey('raw', key));
+  }
+  async function syncImportKey(rawB64) {
+    return crypto.subtle.importKey('raw', b64dec(rawB64), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  }
+  async function syncGzip(bytes, deflate) {
+    if (!('CompressionStream' in window)) return null;
+    try {
+      const cs = deflate ? new DecompressionStream('gzip') : new CompressionStream('gzip');
+      const stream = new Blob([bytes]).stream().pipeThrough(cs);
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    } catch { return null; }
+  }
+  async function syncEncrypt(key, obj) {
+    const raw = new TextEncoder().encode(JSON.stringify(obj));
+    const gz = await syncGzip(raw, false);
+    const plain = gz || raw;
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+    const out = new Uint8Array(13 + ct.length);
+    out[0] = gz ? 1 : 0;
+    out.set(iv, 1);
+    out.set(ct, 13);
+    return b64enc(out);
+  }
+  async function syncDecrypt(key, blobB64) {
+    const all = b64dec(blobB64);
+    const flag = all[0];
+    const iv = all.slice(1, 13);
+    const ct = all.slice(13);
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct));
+    const bytes = flag === 1 ? (await syncGzip(plain, true)) || plain : plain;
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  async function syncCall(body) {
+    const res = await fetch(STATS_BASE + '/v1/sync.json', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    let json = null;
+    try { json = await res.json(); } catch {}
+    return { status: res.status, json };
+  }
+
+  function syncSnapshot() {
+    return {
+      v: 1,
+      projects: S.projects,
+      tasks: S.tasks,
+      sessions: S.sessions,
+      filled: S.filled || {},
+      quest: S.quest || null,
+      profile: S.profile || null,
+      deleted: S.deleted || { tasks: [], projects: [] },
+    };
+  }
+
+  function mergeSnapshot(local, remote) {
+    const delT = new Set([...(local.deleted?.tasks || []), ...(remote.deleted?.tasks || [])]);
+    const delP = new Set([...(local.deleted?.projects || []), ...(remote.deleted?.projects || [])]);
+
+    const sMap = new Map();
+    [...local.sessions, ...remote.sessions].forEach((s) => {
+      const cur = sMap.get(s.id);
+      if (!cur) sMap.set(s.id, s);
+      else if ((s.overflowSeconds || 0) > (cur.overflowSeconds || 0)) sMap.set(s.id, { ...cur, ...s });
+    });
+
+    const tMap = new Map();
+    [...local.tasks, ...remote.tasks].forEach((t) => {
+      const cur = tMap.get(t.id);
+      const a = Number(t.updatedAt || t.id || 0);
+      const b = cur ? Number(cur.updatedAt || cur.id || 0) : -1;
+      if (!cur || a >= b) tMap.set(t.id, t);
+    });
+    delT.forEach((id) => tMap.delete(id));
+
+    const pMap = new Map();
+    [...local.projects, ...remote.projects].forEach((p) => {
+      const cur = pMap.get(p.id);
+      if (!cur || Number(p.updatedAt || 0) >= Number(cur.updatedAt || 0)) pMap.set(p.id, p);
+    });
+    delP.forEach((id) => pMap.delete(id));
+    if (!pMap.has('none') && local.projects[0]) pMap.set('none', local.projects[0]);
+
+    const filled = {};
+    new Set([...Object.keys(local.filled || {}), ...Object.keys(remote.filled || {})]).forEach((k) => {
+      filled[k] = Math.max((local.filled || {})[k] || 0, (remote.filled || {})[k] || 0);
+    });
+
+    return {
+      v: 1,
+      projects: [...pMap.values()],
+      tasks: [...tMap.values()],
+      sessions: [...sMap.values()].sort((a, b) => a.ts - b.ts),
+      filled,
+      quest: local.quest || remote.quest || null,
+      profile: (local.profile && (local.profile.name || local.profile.avatar || local.profile.rank)) ? local.profile : (remote.profile || local.profile || null),
+      deleted: { tasks: [...delT], projects: [...delP] },
+    };
+  }
+
+  function applySnapshot(m) {
+    S.projects = m.projects;
+    S.tasks = m.tasks;
+    S.sessions = m.sessions;
+    S.filled = m.filled;
+    S.quest = m.quest;
+    S.profile = m.profile || S.profile;
+    S.deleted = m.deleted || { tasks: [], projects: [] };
+    if (!S.activeTaskId || !S.tasks.some((t) => t.id === S.activeTaskId)) {
+      S.activeTaskId = (S.tasks.find((t) => !t.done) || {}).id || null;
+    }
+    panelsDirty = true;
+    render();
+  }
+
+  let syncing = false;
+  function setSyncStatus(text) {
+    const el = $('#syncStatus');
+    if (el) el.textContent = text;
+  }
+  function refreshSyncUi() {
+    const cfg = syncCfg();
+    const row = $('#syncRow');
+    const form = $('#syncForm');
+    if (row) row.hidden = !cfg;
+    if (form) form.hidden = !!cfg;
+    const st = $('#syncState');
+    if (cfg) {
+      if ($('#syncCode')) $('#syncCode').value = cfg.code.replace(/(.{4})(?=.)/g, '$1-');
+      if (st) st.textContent = 'Connected · last sync ' + (cfg.lastSync ? new Date(cfg.lastSync).toLocaleTimeString() : 'never');
+    }
+  }
+
+  async function syncNow(manual) {
+    const cfg = syncCfg();
+    if (!cfg || syncing || follower) return;
+    syncing = true;
+    try {
+      setSyncStatus('Syncing…');
+      const key = await syncImportKey(cfg.raw);
+      const got = await syncCall({ code: cfg.code, op: 'get' });
+      if (got.status !== 200 || !got.json) throw new Error('pull ' + got.status);
+      let remote = null;
+      if (got.json.exists && got.json.blob) remote = await syncDecrypt(key, got.json.blob);
+
+      const local = syncSnapshot();
+      const merged = remote ? mergeSnapshot(local, remote) : local;
+      const changed = JSON.stringify(merged) !== JSON.stringify(remote || null);
+      let version = got.json.version || 0;
+
+      if (remote && changed) applySnapshot(merged);
+
+      if (changed) {
+        let blob = await syncEncrypt(key, syncSnapshot());
+        let put = await syncCall({ code: cfg.code, op: 'put', blob, baseVersion: version });
+        if (put.status === 409 && put.json && put.json.blob) {
+          // another device pushed meanwhile: decrypt, merge, push on top
+          const other = await syncDecrypt(key, put.json.blob);
+          applySnapshot(mergeSnapshot(syncSnapshot(), other));
+          blob = await syncEncrypt(key, syncSnapshot());
+          put = await syncCall({ code: cfg.code, op: 'put', blob, baseVersion: put.json.version });
+        }
+        if (put.status !== 200 || !put.json) throw new Error('push ' + put.status);
+        version = put.json.version;
+      }
+
+      setSyncCfg({ ...cfg, version, lastSync: Date.now() });
+      refreshSyncUi();
+      setSyncStatus('Synced at ' + new Date().toLocaleTimeString());
+    } catch (e) {
+      setSyncStatus('Sync failed (' + (e && e.message ? e.message : 'error') + ') — will retry');
+    } finally {
+      syncing = false;
+    }
+  }
+
+  function randomSyncCode() {
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const r = crypto.getRandomValues(new Uint8Array(12));
+    let s = '';
+    for (const x of r) s += A[x % A.length];
+    return s.replace(/(.{4})(?=.)/g, '$1-');
+  }
+
+  async function connectSync(code, pass) {
+    const norm = normCode(code);
+    if (norm.length !== 12) { setSyncStatus('A sync code has 12 characters.'); return; }
+    if (!pass || pass.length < 8) { setSyncStatus('Use a secret phrase of at least 8 characters.'); return; }
+    setSyncStatus('Deriving the key…');
+    const raw = await syncDerive(pass, norm);
+    setSyncCfg({ code: norm, raw, version: 0, lastSync: 0 });
+    refreshSyncUi();
+    await syncNow(true);
+  }
+
+  if ($('#syncCreate')) {
+    $('#syncCreate').addEventListener('click', () => {
+      const code = randomSyncCode();
+      if ($('#syncCode')) $('#syncCode').value = code;
+      connectSync(code, ($('#syncPass') || {}).value || '');
+    });
+    $('#syncJoin').addEventListener('click', () => connectSync(($('#syncCode') || {}).value, ($('#syncPass') || {}).value));
+    $('#syncNow').addEventListener('click', () => syncNow(true));
+    $('#syncOff').addEventListener('click', () => {
+      setSyncCfg(null);
+      refreshSyncUi();
+      setSyncStatus('This device is disconnected from sync — its data stays here.');
+    });
+  }
+
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v28';
+  const APP_VERSION = 'v29';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -2623,6 +2859,9 @@ import { THEMES, TROPHIES } from './trophies.js';
     registerServiceWorker();
     flushOutbox();
     loadCommunity();
+    refreshSyncUi();
+    if (syncCfg()) syncNow();
+    window.setInterval(() => { if (syncCfg() && !follower) syncNow(); }, 5 * 60 * 1000);
   }
   function bootFailed(err) {
     // A stale HTML paired with a newer script, or a browser that refuses a file: say so
