@@ -4,10 +4,11 @@
 // that were just deployed (a cache-first rule once left a browser with a new HTML and an
 // old app.js, and the app rendered nothing). Offline, the cached copy takes over.
 // Bump CACHE when you ship new files: the previous cache is dropped on activate.
-const CACHE = 'cadence-v30';
+const CACHE = 'cadence-v31';
 const ASSETS = [
   './',
   './index.html',
+  './docs.html',
   './css/styles.css',
   './js/app.js',
   './js/trophies.js',

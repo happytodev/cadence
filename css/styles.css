@@ -596,7 +596,7 @@ footer a { color: var(--muted); }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .now-txt strong.is-none { color: var(--muted); font-style: italic; font-size: 16px; }
-.now-side { display: grid; justify-items: end; gap: 5px; flex: 0 0 auto; }
+.now-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px 10px; flex: 0 1 auto; }
 .now-strip .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--panel); font-family: var(--mono); font-size: 10.5px;
@@ -702,3 +702,11 @@ body.is-follower .tasks button, body.is-follower .tasks select, body.is-follower
 }
 .sync-form[hidden] { display: none; }
 #syncRow { gap: 10px; }
+
+/* the count line must never push the strip wider than the card (12 pips + a long text) */
+.now-side { min-width: 0; max-width: 100%; }
+.now-count { flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; min-width: 0; max-width: 100%; }
+.now-count > span { min-width: 0; }
+.now-count .pips { flex-wrap: wrap; justify-content: flex-end; }
+.now-strip .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 640px) { .now-side { justify-content: flex-start; } .now-count { justify-content: flex-start; } .now-count .pips { justify-content: flex-start; } }

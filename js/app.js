@@ -1321,12 +1321,17 @@ import { THEMES, TROPHIES } from './trophies.js';
     const total = spent + left;
     const part = left > 0 && bank > 0 ? Math.min(1, bank / focusMs) : 0;
 
+    // at most 12 pips: the figures in the text already carry the exact counts
+    const nSpent = Math.min(spent, 8);
+    const nOver = Math.min(over, 4);
+    const nLeft = Math.min(left, Math.max(2, 12 - nSpent - nOver));
+
     const pips = [];
-    for (let i = 0; i < Math.min(spent, 24); i++) pips.push('<b></b>');
-    for (let i = 0; i < Math.min(left, 24); i++) {
+    for (let i = 0; i < nSpent; i++) pips.push('<b></b>');
+    for (let i = 0; i < nLeft; i++) {
       pips.push(i === 0 && part ? `<b class="off is-part" style="--b:${part.toFixed(3)}"></b>` : '<b class="off"></b>');
     }
-    for (let i = 0; i < Math.min(over, 12); i++) pips.push('<b class="over"></b>');
+    for (let i = 0; i < nOver; i++) pips.push('<b class="over"></b>');
 
     const bits = [];
     if (total) bits.push(`${spent} of ${total} done`);
@@ -2754,7 +2759,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v30';
+  const APP_VERSION = 'v31';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
