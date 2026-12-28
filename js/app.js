@@ -1895,7 +1895,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const qr = window.qrcode;
     if (!qr || !text) return false;
     try {
-      const q = qr(0, 'M');
+      // level H (30 % repair) leaves room for the mascot in the middle
+      const q = qr(0, 'H');
       q.addData(text);
       q.make();
       const n = q.getModuleCount();
@@ -1922,9 +1923,57 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           if (q.isDark(row, col)) ctx.fillRect(x + pad + col * cell, y + pad + row * cell, cell, cell);
         }
       }
+      // Buddy, the cube mascot, in the middle of the code
+      const m = Math.round(full * 0.26);
+      const mx = x + (full - m) / 2;
+      const my = y + (full - m) / 2;
+      ctx.fillStyle = SC.panel;
+      rrPath(ctx, mx - 3, my - 3, m + 6, m + 6, 4);
+      ctx.fill();
+      drawBuddy(ctx, mx, my, m);
       ctx.restore();
       return true;
     } catch { return false; }
+  }
+
+  /* Buddy drawn on a canvas square: the same character as the SVG in the timer card */
+  function drawBuddy(ctx, x, y, s) {
+    const r = (v) => Math.round(v);
+    const body = { x: r(x + s * 0.10), y: r(y + s * 0.16), w: r(s * 0.80), h: r(s * 0.70), rad: r(s * 0.16) };
+    // sprout
+    ctx.fillStyle = '#9cc598';
+    ctx.strokeStyle = '#5f8a3a';
+    ctx.lineWidth = Math.max(1, s * 0.02);
+    ctx.beginPath();
+    ctx.moveTo(r(x + s * 0.46), r(y + s * 0.17));
+    ctx.quadraticCurveTo(r(x + s * 0.44), r(y + s * 0.02), r(x + s * 0.72), r(y + s * 0.02));
+    ctx.quadraticCurveTo(r(x + s * 0.60), r(y + s * 0.14), r(x + s * 0.56), r(y + s * 0.18));
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // arms
+    ctx.fillStyle = '#a63d28';
+    const armW = Math.max(1, r(s * 0.12));
+    const armH = Math.max(1, r(s * 0.24));
+    rrPath(ctx, r(x + s * 0.02), r(y + s * 0.40), armW, armH, r(armW / 2)); ctx.fill();
+    rrPath(ctx, r(x + s * 0.86), r(y + s * 0.40), armW, armH, r(armW / 2)); ctx.fill();
+    // body
+    ctx.fillStyle = '#a63d28';
+    ctx.strokeStyle = '#7d2a1a';
+    ctx.lineWidth = Math.max(1, s * 0.035);
+    rrPath(ctx, body.x, body.y, body.w, body.h, body.rad);
+    ctx.fill();
+    ctx.stroke();
+    // feet
+    ctx.fillStyle = '#7d2a1a';
+    rrPath(ctx, r(x + s * 0.24), r(y + s * 0.86), r(s * 0.16), r(s * 0.10), r(s * 0.04)); ctx.fill();
+    rrPath(ctx, r(x + s * 0.60), r(y + s * 0.86), r(s * 0.16), r(s * 0.10), r(s * 0.04)); ctx.fill();
+    // eyes
+    ctx.fillStyle = '#231f19';
+    const ew = Math.max(1.5, s * 0.09);
+    const eh = Math.max(2, s * 0.12);
+    rrPath(ctx, r(x + s * 0.31), r(y + s * 0.46), ew, eh, ew / 2); ctx.fill();
+    rrPath(ctx, r(x + s * 0.60), r(y + s * 0.46), ew, eh, ew / 2); ctx.fill();
   }
 
   function drawScorecardEmpty(ctx, W, H, d) {
@@ -2006,12 +2055,12 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (d.name) textAt(ctx, d.name, 76, 200, `400 24px ${SERIF_F}`, SC.ink);
 
     // a published scorecard carries its link as a QR code in the bottom-right corner
-    const QR_SIZE = 124;
-    const hasQr = !!(d.cardUrl && drawQr(ctx, d.cardUrl, RX - QR_SIZE, 462, QR_SIZE));
+    const QR_SIZE = 140;
+    const hasQr = !!(d.cardUrl && drawQr(ctx, d.cardUrl, RX - QR_SIZE, 448, QR_SIZE));
 
     textAt(ctx, d.rank ? '#Cadencers · Cadencer #' + d.rank : '#Cadencers', 76, 556, `400 20px ${MONO_F}`, SC.ink);
-    textAt(ctx, 'happytodev.github.io/cadence', 600, 556, `400 19px ${MONO_F}`, SC.muted, 'center');
-    textAt(ctx, d.date, hasQr ? RX - QR_SIZE - 16 : (avatarImg ? RX - 76 : RX), 556, `400 19px ${MONO_F}`, SC.muted, 'right');
+    textAt(ctx, 'happytodev.github.io/cadence', 560, 556, `400 19px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, d.date, hasQr ? RX - QR_SIZE - 76 : (avatarImg ? RX - 76 : RX), 556, `400 19px ${MONO_F}`, SC.muted, 'right');
     drawAvatar(ctx, avatarImg, hasQr ? RX - QR_SIZE - 42 : RX - 28, 536, 26);
     return c.toDataURL('image/png');
   }
@@ -2163,6 +2212,16 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           S.profile.cardUrl = j.url;
           try { localStorage.setItem('cadence.card', JSON.stringify({ id: j.id, token: j.deleteToken })); } catch {}
           save();
+          // the first upload had no QR (the link did not exist yet): replace it by the
+          // finished card so the copy on the server is the same as the downloaded one
+          try {
+            const final = drawScorecard('landscape');
+            await fetch(STATS_BASE + '/v1/card.json', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ image: final, id: j.id, token: j.deleteToken }),
+            });
+          } catch {}
           btn.textContent = 'Published';
           showOnline(j.url);
           refreshScorecard();
@@ -2890,7 +2949,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v34';
+  const APP_VERSION = 'v36';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
