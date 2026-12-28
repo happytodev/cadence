@@ -98,6 +98,8 @@ No account, no server, no ads, no telemetry.
 
 | D-62 | Working-on strip can't overflow, docs page | answered | (a) `.now-side` is a wrapping flex row (chip + count side by side, wrapping as one block under the title), `.now-count` / `.pips` wrap, and `renderNowPips` caps the pips at 12 (8 spent + 4 over + the rest of the ghosts) because 12 pips plus a long text (`5 of 10 done · 5 left · 12 min in · +2 over plan`) ran past the card edge. (b) `docs.html` (English, same palette) documents the app, the forecast, the cubes, privacy, the sync (create/join, what syncs, merge, encryption, recovery) and is linked from the header (`Docs`), the footer and the SW asset list. |
 
+| D-63 | UI languages: English source, French and Polish shipped | answered | `js/i18n.js` holds `LANGS` (en, fr, pl), `TEXT` (English string → translation, ~190 entries per language, looked up on the **decoded** text so HTML entities like `&amp;` must be written as `&`), `RULES` (regex for counted strings: `N of M done`, `N left`, `+N over plan`, `X min in`, `Done (n)`, `N × M min · finish ~ HH:MM`, `N pomodoros · …`, `N of M trophies collected`) and `translateDom(lang)` (text nodes + `placeholder`/`aria-label`/`title`, re-run at the end of `render()` when `lang !== 'en'`; idempotent, so switching back is a reload). `S.settings.lang` (empty = `detectLang()` from `navigator.languages`), select `#setLang` filled from `LANGS`, change → `save(); flushSave(); location.reload()`. Missing key = English fallback. English stays the source: no keys, no build step. |
+
 ## 3. Goals (V1)
 
 - Start a focus session in one action; keyboard-first on desktop (Space, 1/2/3).

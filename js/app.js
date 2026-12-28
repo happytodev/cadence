@@ -1,4 +1,5 @@
 import { THEMES, TROPHIES } from './trophies.js';
+import { LANGS, translateDom, detectLang } from './i18n.js';
 
 
 (() => {
@@ -6,6 +7,9 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   const $ = (s) => document.querySelector(s);
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- language (English is the source: see js/i18n.js) ---------- */
+  let lang = 'en';
 
   /* ---------- projects ---------- */
   // 16-colour palette: 8 hues for projects + 8 tones (dark / light neutrals and ramps)
@@ -95,7 +99,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   });
 
   const emptyState = () => ({
-    settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true, shareCounts: false },
+    settings: { focus: 25, short: 5, long: 15, cycles: 4, autoBreak: false, autoFocus: false, overflowOn: true, sound: true, gamification: true, shareCounts: false, lang: '' },
     quest: null,
     filled: {},
     projects: [{ id: 'none', name: 'No project', color: palColor('smoke'), locked: true }],
@@ -1748,6 +1752,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     } else if (pendingDrop || animateCubes) {
       renderCubes();
     }
+    if (lang !== 'en') translateDom(lang);
   }
 
   /* ---------- actions ---------- */
@@ -2315,6 +2320,14 @@ import { THEMES, TROPHIES } from './trophies.js';
   });
 
   /* settings */
+  if ($('#setLang')) {
+    $('#setLang').addEventListener('change', (e) => {
+      S.settings.lang = e.target.value;
+      save();
+      flushSave();
+      location.reload();
+    });
+  }
   const bindNumber = (id, key) => {
     $(id).addEventListener('change', (e) => {
       const v = Math.min(Number(e.target.max), Math.max(Number(e.target.min), Number(e.target.value) || S.settings[key]));
@@ -2851,6 +2864,10 @@ import { THEMES, TROPHIES } from './trophies.js';
     $('#setGamification').checked = S.settings.gamification;
     if ($('#setShare')) $('#setShare').checked = !!S.settings.shareCounts;
     applyGamification();
+    lang = S.settings.lang || detectLang();
+    document.documentElement.lang = lang;
+    if ($('#setLang')) $('#setLang').value = lang;
+    if (lang !== 'en') translateDom(lang);
     remainingMs = durationMs(mode);
     if (!(await leadership())) { becomeFollower(); return; }
     restoreRuntime();
@@ -2859,6 +2876,11 @@ import { THEMES, TROPHIES } from './trophies.js';
     updateWelcome();
     storageInfo();
     if (S.sessions.length) requestPersist();
+    const langSel = $('#setLang');
+    if (langSel) {
+      langSel.innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.name}</option>`).join('');
+      langSel.value = lang;
+    }
     const verEl = $('#appVer');
     if (verEl) verEl.textContent = APP_VERSION;
     if (S.profile && S.profile.avatar) {
