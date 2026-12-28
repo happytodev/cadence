@@ -84,6 +84,8 @@ No account, no server, no ads, no telemetry.
 
 | D-53 | Attribution fixes: task added mid-focus, slices survive a reload, modes locked, legacy repair | answered | (a) a task added from the form (or promoted after Clear done) goes through `switchFocusTask()`, so `partTaskId` and the open slice follow; a focus started with no task no longer records its block on “No project” while borrowing the task's title. (b) `recordFocus` only takes `pid` from the dominant part when that part's task exists. (c) `focusParts`, `partMs`, `partTaskId` travel in `S.runtime` (written on switch, pause, mode change and every ~4 s of focus) and `restoreRuntime()` restores them, so a reload mid-block keeps each task's share and the cube colours already filled. (d) `switchMode()` ignores clicks while `status !== 'idle'` and the `.mode` buttons are disabled with a tooltip while a block runs or is paused. (e) `repairOrphanProjects()` (run in `hydrate`) gives a session sitting on “No project” the project of its task when that title owns exactly one project. |
 
+| D-54 | The forecast is a time budget | answered | a finished block hands its seconds to **each task it touched** (`chargeTaskTime`); a task banks `bankMs` and every full `S.settings.focus` minutes consumes one **planned** pomodoro (`estimate--`, `spent++`, then `over++` past the plan). A task planned 2 × 25 min is therefore done after exactly 50 min of real work, even spread across blocks: 12.5 min (half a block) + 25 min = 37.5 → 1 done, 12.5 banked. The strip shows the bank on the next pip (`b.off.is-part`, `--b` = fraction) and in the text (`13 min in`). Partial blocks stay excluded (no cube, no bank). |
+
 ## 3. Goals (V1)
 
 - Start a focus session in one action; keyboard-first on desktop (Space, 1/2/3).

@@ -259,6 +259,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   // time attribution inside the running focus block: [{ taskId, ms }] + the current slice
   let focusParts = [];
   let lastSliceSave = 0;
+  let lastBlockSlices = null;   // slices of the last finished focus (colours during overflow)
   let partTaskId = null;
   let partMs = 0;
 
@@ -706,17 +707,34 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (S.sessions.length === 1) requestPersist();
     if (!partial) {
       spendOnQuest();
-      if (task) {
-        // the forecast goes down by one pomodoro; past the plan, the extra blocks pile up
-        task.spent = (task.spent || 0) + 1;
-        if ((task.estimate || 0) > 0) task.estimate -= 1;
-        else task.over = (task.over || 0) + 1;
+      // the forecast is a TIME budget: every task absorbs the seconds it was really
+      // worked, and each full pomodoro (settings.focus minutes) buys one planned block
+      if (parts && parts.length) {
+        parts.forEach((q) => chargeTaskTime(q.taskId, q.seconds));
+      } else if (task) {
+        chargeTaskTime(task.id, Math.round(seconds));
       }
       if (S.settings.shareCounts) queuePing(session);
     }
     save();
     panelsDirty = true;
     return session;
+  }
+
+  /* a finished block hands its seconds to each task it touched; every full pomodoro
+     (S.settings.focus minutes) consumes one planned block, the remainder waits in bankMs.
+     So a task planned for 2 pomodoros at 25 min is done after exactly 50 minutes of work. */
+  function chargeTaskTime(taskId, seconds) {
+    const t = S.tasks.find((x) => x.id === taskId);
+    if (!t || !(seconds > 0)) return;
+    const focusMs = durationMs('focus');
+    t.bankMs = (t.bankMs || 0) + Math.round(seconds * 1000);
+    while (t.bankMs >= focusMs) {
+      t.bankMs -= focusMs;
+      t.spent = (t.spent || 0) + 1;
+      if ((t.estimate || 0) > 0) t.estimate -= 1;
+      else t.over = (t.over || 0) + 1;
+    }
   }
 
   /* ---------- runtime persistence: a reload or a closed window keeps the count ---------- */
@@ -842,6 +860,9 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   function onFocusZero() {
     beep();
+    // remember the slices of the block that just ended so the column keeps its colours
+    lastBlockSlices = focusParts.slice();
+    if (partMs > 0) lastBlockSlices.push({ taskId: partTaskId, ms: partMs });
     const session = recordFocus(durationMs('focus') / 1000, false);
     S.cycle = (S.cycle || 0) + 1;
     pendingDrop = session.id;
@@ -1020,8 +1041,12 @@ import { THEMES, TROPHIES } from './trophies.js';
     const segs = [];
     let t = 0;
     const push = (taskId, ms) => { if (ms > 0) { segs.push({ a: t, b: t + ms, taskId }); t += ms; } };
-    focusParts.forEach((p) => push(p.taskId, p.ms));
-    push(partTaskId, partMs);
+    if (status === 'overflow' && Array.isArray(lastBlockSlices) && lastBlockSlices.length) {
+      lastBlockSlices.forEach((p) => push(p.taskId, p.ms));
+    } else {
+      focusParts.forEach((p) => push(p.taskId, p.ms));
+      push(partTaskId, partMs);
+    }
 
     const fallbackTask = activeTask();
     const fallback = fallbackTask ? proj(fallbackTask.projectId || 'none').color : null;
@@ -1182,14 +1207,21 @@ import { THEMES, TROPHIES } from './trophies.js';
     const over = task.over || 0;
     const total = spent + left;
 
+    const bank = Math.max(0, task.bankMs || 0);
+    const focusMs = durationMs('focus');
+    const part = left > 0 && bank > 0 ? Math.min(1, bank / focusMs) : 0;
+
     const pips = [];
     for (let i = 0; i < Math.min(spent, 24); i++) pips.push('<b></b>');
-    for (let i = 0; i < Math.min(left, 24); i++) pips.push('<b class="off"></b>');
+    for (let i = 0; i < Math.min(left, 24); i++) {
+      pips.push(i === 0 && part ? `<b class="off is-part" style="--b:${part.toFixed(3)}"></b>` : '<b class="off"></b>');
+    }
     for (let i = 0; i < Math.min(over, 12); i++) pips.push('<b class="over"></b>');
 
     const bits = [];
     if (total) bits.push(`${spent} of ${total} done`);
     if (left) bits.push(`${left} left`);
+    if (part) bits.push(`${fmtDur(bank / 1000)} in`);
     if (over) bits.push(`+${over} over plan`);
 
     el.innerHTML = `<span>${bits.join(' · ') || 'no estimate'}</span>` + (pips.length ? `<span class="pips">${pips.join('')}</span>` : '');
