@@ -1954,12 +1954,14 @@ import { THEMES, TROPHIES } from './trophies.js';
     }
   });
 
-  $('#taskList').addEventListener('click', (e) => {
+  /* the task list handlers work on both lists: the open ones and the Done group */
+  function onTaskClick(e) {
     const li = e.target.closest('.task');
     if (!li) return;
     const id = Number(li.dataset.id);
     const task = S.tasks.find((t) => t.id === id);
     if (!task) return;
+
     if (e.target.closest('.task-check')) {
       task.done = !task.done;
       if (task.done && S.activeTaskId === id) {
@@ -1971,10 +1973,11 @@ import { THEMES, TROPHIES } from './trophies.js';
       const act = e.target.closest('.est-btn').dataset.act;
       task.estimate = Math.min(12, Math.max(1, task.estimate + (act === 'inc' ? 1 : -1)));
     } else return;
-    save(); panelsDirty = true; render();
-  });
 
-  $('#taskList').addEventListener('change', (e) => {
+    save(); panelsDirty = true; render();
+  }
+
+  function onTaskProjectChange(e) {
     const sel = e.target.closest('.task-project');
     if (!sel) return;
     const li = sel.closest('.task');
@@ -1982,6 +1985,13 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (!task) return;
     task.projectId = sel.value;
     save(); panelsDirty = true; render();
+  }
+
+  ['#taskList', '#taskDone'].forEach((sel) => {
+    const list = $(sel);
+    if (!list) return;
+    list.addEventListener('click', onTaskClick);
+    list.addEventListener('change', onTaskProjectChange);
   });
 
   /* projects */
