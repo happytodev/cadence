@@ -5,6 +5,7 @@
    No gradients, no shadows, no icon toppers: hierarchy from type + rules.
 ------------------------------------------------------------------ */
 :root {
+  --fluo: #ff3b2f;
   --bg: #f5f1e8;
   --panel: #fffdf7;
   --line: #e2dacb;
@@ -582,3 +583,34 @@ footer a { color: var(--muted); }
   border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; background: transparent; font-size: 13px;
 }
 .share-field input[type="file"] { font-family: var(--mono); font-size: 11px; max-width: 190px; }
+
+/* “Working on” strip: the project colour tints the block, pips show the forecast */
+.now-strip {
+  margin-top: 20px; padding: 11px 13px 11px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  border-radius: 10px; border: 1px solid color-mix(in srgb, var(--pc) 24%, var(--line));
+  border-left: 4px solid var(--pc); background: color-mix(in srgb, var(--pc) 8%, var(--panel));
+}
+.now-txt { min-width: 0; flex: 1 1 170px; }
+.now-txt strong {
+  display: block; margin-top: 2px; font-family: var(--serif); font-weight: 400; font-size: 18px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.now-txt strong.is-none { color: var(--muted); font-style: italic; font-size: 16px; }
+.now-side { display: grid; justify-items: end; gap: 5px; flex: 0 0 auto; }
+.now-strip .chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); font-family: var(--mono); font-size: 10.5px;
+  letter-spacing: .04em; color: var(--ink); white-space: nowrap;
+}
+.now-strip .chip i { width: 8px; height: 8px; border-radius: 2px; background: var(--pc); }
+.now-count { display: flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+.now-count[hidden] { display: none; }
+.now-count .pips { display: inline-flex; gap: 3px; }
+.now-count .pips b { width: 8px; height: 8px; border-radius: 2px; background: var(--pc); }
+.now-count .pips b.off { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc) 45%, var(--line)); }
+.now-count .pips b.over {
+  background: var(--fluo); box-shadow: 0 0 7px color-mix(in srgb, var(--fluo) 65%, transparent);
+}
+@media (max-width: 760px) {
+  .now-side { justify-items: start; }
+}

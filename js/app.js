@@ -680,6 +680,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       spendOnQuest();
       if (task) {
         // the forecast goes down by one pomodoro; past the plan, the extra blocks pile up
+        task.spent = (task.spent || 0) + 1;
         if ((task.estimate || 0) > 0) task.estimate -= 1;
         else task.over = (task.over || 0) + 1;
       }
@@ -896,7 +897,15 @@ import { THEMES, TROPHIES } from './trophies.js';
     const merged = new Map();
     list.forEach((p) => merged.set(p.taskId, (merged.get(p.taskId) || 0) + p.ms));
 
-    return Array.from(merged.entries()).map(([id, ms]) => {
+    // a slice shorter than a minute is not a task of its own: it joins the dominant one,
+    // so that the block keeps its full length and the attribution stays meaningful
+    const MIN_SLICE_MS = 60000;
+    const ranked = Array.from(merged.entries()).sort((a, b) => b[1] - a[1]);
+    const kept = ranked.filter(([, ms], i) => i === 0 || ms >= MIN_SLICE_MS);
+    const others = kept.slice(1).reduce((a, [, ms]) => a + ms, 0);
+    const final = kept.map(([id, ms], i) => [id, i === 0 ? total - others : ms]);
+
+    return final.map(([id, ms]) => {
       const t = S.tasks.find((x) => x.id === id) || null;
       return {
         taskId: id,
@@ -960,6 +969,39 @@ import { THEMES, TROPHIES } from './trophies.js';
   }
 
   /* ---------- the timer column: one cube = a slice of the block ---------- */
+  /* which project colour each cube of the fill column should wear: a cube is 1/n of
+     the block, and takes the colour of the task that held most of that slice (no
+     half-and-half cubes) */
+  function fillCubeColors() {
+    const n = FILL_CUBES[mode];
+    if (mode !== 'focus') return null;
+
+    const cubeMs = (durationMs(mode) || 1) / n;
+    const segs = [];
+    let t = 0;
+    const push = (taskId, ms) => { if (ms > 0) { segs.push({ a: t, b: t + ms, taskId }); t += ms; } };
+    focusParts.forEach((p) => push(p.taskId, p.ms));
+    push(partTaskId, partMs);
+
+    const fallbackTask = activeTask();
+    const fallback = fallbackTask ? proj(fallbackTask.projectId || 'none').color : null;
+
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      const a = k * cubeMs, b = (k + 1) * cubeMs;
+      const per = new Map();
+      segs.forEach((s) => {
+        const ov = Math.min(b, s.b) - Math.max(a, s.a);
+        if (ov > 0) per.set(s.taskId, (per.get(s.taskId) || 0) + ov);
+      });
+      let best = null, bestMs = 0;
+      per.forEach((ms, id) => { if (ms > bestMs) { bestMs = ms; best = id; } });
+      const tt = best != null ? S.tasks.find((x) => x.id === best) : null;
+      out.push(tt ? proj(tt.projectId || 'none').color : fallback);
+    }
+    return out;
+  }
+
   function renderTimeFill() {
     const el = $('#timeFill');
     if (!el) return;
@@ -979,10 +1021,13 @@ import { THEMES, TROPHIES } from './trophies.js';
     const done = status === 'idle' ? 0 : (status === 'overflow' ? 1 : Math.min(1, Math.max(0, 1 - remainingMs / total)));
     const pos = done * n;
 
+    const colors = fillCubeColors();
     Array.from(el.children).forEach((c, i) => {
       const f = Math.max(0, Math.min(1, pos - i));
       c.style.setProperty('--f', f.toFixed(3));
       c.classList.toggle('is-next', f > 0 && f < 1);
+      if (colors && colors[i]) c.style.setProperty('--fill', colors[i]);
+      else c.style.removeProperty('--fill');
     });
   }
 
@@ -1070,10 +1115,41 @@ import { THEMES, TROPHIES } from './trophies.js';
     main.textContent = labels[status];
 
     const task = activeTask();
-    $('#currentTask').textContent = task ? task.title : 'no task selected';
-    $('#currentProject').textContent = task ? '· ' + proj(task.projectId).name : '';
+    const pNow = task ? proj(task.projectId || 'none') : null;
+    const strip = $('#nowStrip');
+    if (strip) strip.style.setProperty('--pc', pNow ? pNow.color : '#8b8578');
+    const titleEl = $('#currentTask');
+    titleEl.textContent = task ? task.title : 'Nothing yet — pick a task';
+    titleEl.classList.toggle('is-none', !task);
+    $('#currentProject').textContent = task ? pNow.name : 'No project';
+    renderNowPips(task);
 
     renderTimeFill();
+  }
+
+  /* where the active task stands: pips = pomodoros spent / left, plus the ones past the plan */
+  function renderNowPips(task) {
+    const el = $('#nowCount');
+    if (!el) return;
+    if (!task) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+
+    const spent = task.spent || 0;
+    const left = Math.max(0, task.estimate || 0);
+    const over = task.over || 0;
+    const total = spent + left;
+
+    const pips = [];
+    for (let i = 0; i < Math.min(spent, 24); i++) pips.push('<b></b>');
+    for (let i = 0; i < Math.min(left, 24); i++) pips.push('<b class="off"></b>');
+    for (let i = 0; i < Math.min(over, 12); i++) pips.push('<b class="over"></b>');
+
+    const bits = [];
+    if (total) bits.push(`${spent} of ${total} done`);
+    if (left) bits.push(`${left} left`);
+    if (over) bits.push(`+${over} over plan`);
+
+    el.innerHTML = `<span>${bits.join(' · ') || 'no estimate'}</span>` + (pips.length ? `<span class="pips">${pips.join('')}</span>` : '');
   }
 
   /* ---------- render: panels (tasks, stats, cubes) ---------- */

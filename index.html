@@ -64,10 +64,15 @@
       <button id="btnReset" class="btn ghost" type="button">Reset</button>
       <span class="kbd-hint">Space to start · ? for all keys</span>
     </div>
-    <div class="now-on">
-      <span class="eyebrow">Working on</span>
-      <strong id="currentTask">—</strong>
-      <span class="eyebrow" id="currentProject"></span>
+    <div class="now-strip" id="nowStrip" style="--pc:#8b8578">
+      <div class="now-txt">
+        <span class="eyebrow">Working on</span>
+        <strong id="currentTask">—</strong>
+      </div>
+      <div class="now-side">
+        <span class="chip" id="nowChip"><i></i><span id="currentProject">No project</span></span>
+        <div class="now-count" id="nowCount" hidden></div>
+      </div>
     </div>
   </section>
 
