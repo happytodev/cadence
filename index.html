@@ -202,8 +202,8 @@
               <div class="set-row"><span class="eyebrow">Sync between your devices</span></div>
               <p class="data-note">End-to-end encrypted: your secret phrase never leaves this device and the server only stores a blob it cannot read. Create a code here, then join with the same code and phrase on your phone or tablet.</p>
               <div class="sync-form" id="syncForm">
-                <input id="syncCode" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="14" autocomplete="off" spellcheck="false">
-                <input id="syncPass" type="password" placeholder="Secret phrase" autocomplete="new-password">
+                <input id="syncCode" type="text" placeholder="XXXX-XXXX-XXXX" maxlength="14" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
+                <input id="syncPass" type="password" placeholder="Secret phrase" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false">
                 <button class="btn small" id="syncCreate" type="button">Create code</button>
                 <button class="btn small" id="syncJoin" type="button">Join</button>
               </div>

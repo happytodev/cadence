@@ -2201,10 +2201,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       btn.textContent = 'Publishing…';
       try {
         const png = drawScorecard('landscape');
+        // already published once? keep the same link and only replace the image
+        let mine = null;
+        try { mine = JSON.parse(localStorage.getItem('cadence.card') || 'null'); } catch {}
+        const reuse = mine && S.profile && S.profile.cardUrl && mine.id && mine.token;
         const res = await fetch(STATS_BASE + '/v1/card.json', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ image: png }),
+          body: JSON.stringify(reuse ? { image: png, id: mine.id, token: mine.token } : { image: png }),
         });
         const j = await res.json();
         if (j && j.url) {
@@ -2212,16 +2216,18 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           S.profile.cardUrl = j.url;
           try { localStorage.setItem('cadence.card', JSON.stringify({ id: j.id, token: j.deleteToken })); } catch {}
           save();
-          // the first upload had no QR (the link did not exist yet): replace it by the
-          // finished card so the copy on the server is the same as the downloaded one
-          try {
-            const final = drawScorecard('landscape');
-            await fetch(STATS_BASE + '/v1/card.json', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ image: final, id: j.id, token: j.deleteToken }),
-            });
-          } catch {}
+          // the very first upload had no QR (the link did not exist yet): replace it by
+          // the finished card so the copy on the server is the same as the downloaded one
+          if (!reuse) {
+            try {
+              const final = drawScorecard('landscape');
+              await fetch(STATS_BASE + '/v1/card.json', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: final, id: j.id, token: j.deleteToken }),
+              });
+            } catch {}
+          }
           btn.textContent = 'Published';
           showOnline(j.url);
           refreshScorecard();
@@ -2739,7 +2745,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     return crypto.subtle.importKey('raw', b64dec(rawB64), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
   async function syncGzip(bytes, deflate) {
-    if (!('CompressionStream' in window)) return null;
+    if (!('CompressionStream' in window) || !('DecompressionStream' in window)) return null;
     try {
       const cs = deflate ? new DecompressionStream('gzip') : new CompressionStream('gzip');
       const stream = new Blob([bytes]).stream().pipeThrough(cs);
@@ -2847,6 +2853,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
     panelsDirty = true;
     render();
+    save();
   }
 
   let syncing = false;
@@ -2904,7 +2911,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
       setSyncCfg({ ...cfg, version, lastSync: Date.now() });
       refreshSyncUi();
-      setSyncStatus('Synced at ' + new Date().toLocaleTimeString());
+      const ns = S.sessions.length, nt = S.tasks.length;
+      setSyncStatus('Synced at ' + new Date().toLocaleTimeString() + ' · ' + ns + (ns === 1 ? ' session' : ' sessions') + ' · ' + nt + (nt === 1 ? ' task' : ' tasks'));
     } catch (e) {
       const why = e && e.name === 'OperationError' ? 'wrong secret phrase or unreadable vault'
         : (e && e.message ? e.message : 'error');
@@ -2949,7 +2957,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v36';
+  const APP_VERSION = 'v37';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
