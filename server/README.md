@@ -63,6 +63,27 @@ never counted. Same payload rules and limits as the ping (device `[A-Za-z0-9-]{8
 the pepper like everywhere else; the app only asks when the user clicks *Ask my Cadencer
 number* in the scorecard dialog, and only when sharing is on.
 
+### `POST /v1/sync.json`
+
+Opaque end-to-end encrypted vaults (one row per sync code):
+
+```json
+{ "code": "ABCD-EFGH-JKLM", "op": "get" }
+```
+
+→ `{ "exists": true, "version": 3, "updatedAt": 1798..., "blob": "<base64>" }`. Pushing:
+
+```json
+{ "code": "…", "op": "put", "blob": "<base64>", "baseVersion": 3 }
+```
+
+→ `200 { "ok": true, "version": 4 }`, or `409 { "ok": false, "version": 4, "blob": "…" }` when another
+device pushed meanwhile (the client decrypts, merges and pushes again). Limits: 12-character
+code (`[A-Z0-9]`, dashes/spaces ignored), blob ≤ 900 000 base64 chars (→ 413), body ≤ 1.2 MB
+(→ 413), 60 requests/min/IP (→ 429). The code is stored only as `HMAC-SHA256('vault:' + code,
+CADENCE_PEPPER)`; the blob is AES-GCM ciphertext produced in the browser — the server cannot
+read it and has no key. No account, no email, no device id.
+
 ### `GET /v1/summary.json`
 
 ```json
