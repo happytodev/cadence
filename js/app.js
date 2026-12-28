@@ -1943,6 +1943,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     textAt(ctx, 'happytodev.github.io/cadence', cx, story ? 1620 : 520, `600 ${story ? 40 : 26}px ${MONO_F}`, d.accent, 'center');
     textAt(ctx, story ? '#Cadencers' : 'no pomodoros yet · ' + d.date, cx, story ? 1680 : 560, `400 ${story ? 22 : 18}px ${MONO_F}`, SC.muted, 'center');
     if (story) textAt(ctx, 'no pomodoros yet', cx, 1750, `400 22px ${MONO_F}`, SC.muted, 'center');
+    // a published card carries its link as a QR code, even the pitch card
+    if (d.cardUrl) {
+      const qs = story ? 170 : 116;
+      drawQr(ctx, d.cardUrl, W - (story ? 74 : 64) - qs, story ? 86 : 64, qs);
+    }
   }
 
   function drawScorecardLandscape(d) {
@@ -2000,12 +2005,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     // optional signature: the nickname sits under the tagline, the avatar by the date
     if (d.name) textAt(ctx, d.name, 76, 200, `400 24px ${SERIF_F}`, SC.ink);
 
-    if (d.cardUrl) drawQr(ctx, d.cardUrl, RX - 204, 496, 78);
+    // a published scorecard carries its link as a QR code in the bottom-right corner
+    const QR_SIZE = 124;
+    const hasQr = !!(d.cardUrl && drawQr(ctx, d.cardUrl, RX - QR_SIZE, 462, QR_SIZE));
 
     textAt(ctx, d.rank ? '#Cadencers · Cadencer #' + d.rank : '#Cadencers', 76, 556, `400 20px ${MONO_F}`, SC.ink);
     textAt(ctx, 'happytodev.github.io/cadence', 600, 556, `400 19px ${MONO_F}`, SC.muted, 'center');
-    textAt(ctx, d.date, avatarImg ? RX - 76 : RX, 556, `400 19px ${MONO_F}`, SC.muted, 'right');
-    drawAvatar(ctx, avatarImg, RX - 28, 536, 26);
+    textAt(ctx, d.date, hasQr ? RX - QR_SIZE - 16 : (avatarImg ? RX - 76 : RX), 556, `400 19px ${MONO_F}`, SC.muted, 'right');
+    drawAvatar(ctx, avatarImg, hasQr ? RX - QR_SIZE - 42 : RX - 28, 536, 26);
     return c.toDataURL('image/png');
   }
 
@@ -2883,7 +2890,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v33';
+  const APP_VERSION = 'v34';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
