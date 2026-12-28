@@ -614,3 +614,6 @@ footer a { color: var(--muted); }
 @media (max-width: 760px) {
   .now-side { justify-items: start; }
 }
+
+/* the mode buttons cannot be switched while a block is running */
+.mode:disabled { opacity: .5; cursor: not-allowed; }

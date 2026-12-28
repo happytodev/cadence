@@ -152,6 +152,31 @@ import { THEMES, TROPHIES } from './trophies.js';
     }
     S.sessions = rows.sort((a, b) => a.ts - b.ts);
     rows.forEach((r) => storedSessions.set(r.id, JSON.stringify(r)));
+    if (repairOrphanProjects()) save();
+  }
+
+  /* a focus started with no task kept the title of the task that became active later but
+     stayed on “No project”: when the task is unambiguous, adopt its project */
+  function repairOrphanProjects() {
+    let changed = false;
+    S.sessions.forEach((s) => {
+      if (!s.taskTitle) return;
+      const known = S.projects.find((x) => x.id === s.projectId);
+      if (known && known.id !== 'none') return;
+      if (Array.isArray(s.parts) && s.parts.some((q) => q.projectId && q.projectId !== 'none')) return;
+      const owners = Array.from(new Set(
+        S.tasks
+          .filter((t) => t.title === s.taskTitle && t.projectId && t.projectId !== 'none')
+          .map((t) => t.projectId)
+      ));
+      if (owners.length !== 1) return;
+      const target = S.projects.find((x) => x.id === owners[0]);
+      if (!target) return;
+      s.projectId = target.id;
+      s.color = target.color;
+      changed = true;
+    });
+    return changed;
   }
   const markHydrated = () => { hydrated = true; };
 
@@ -233,6 +258,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   const FILL_CUBES = { focus: 10, short: 5, long: 5 };
   // time attribution inside the running focus block: [{ taskId, ms }] + the current slice
   let focusParts = [];
+  let lastSliceSave = 0;
   let partTaskId = null;
   let partMs = 0;
 
@@ -657,8 +683,10 @@ import { THEMES, TROPHIES } from './trophies.js';
       // the task that took most of the block gives it its colour, title and estimate
       const dominant = parts.slice().sort((a, b) => b.seconds - a.seconds)[0];
       const domTask = S.tasks.find((x) => x.id === dominant.taskId) || null;
-      if (domTask) task = domTask;
-      pid = dominant.projectId || 'none';
+      if (domTask) {
+        task = domTask;
+        pid = dominant.projectId || 'none';
+      }
     }
 
     const session = {
@@ -693,12 +721,15 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   /* ---------- runtime persistence: a reload or a closed window keeps the count ---------- */
   function persistRuntime() {
+    // the task slices of a focus travel with the runtime: a reload mid-block keeps
+    // every task's share (and the colour of the cubes already being filled)
+    const slices = { parts: focusParts.slice(), partMs, partTaskId };
     if (status === 'running' && mode) {
-      S.runtime = { mode, status, endsAt: Date.now() + remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId };
+      S.runtime = { mode, status, endsAt: Date.now() + remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId, ...slices };
     } else if (status === 'paused') {
-      S.runtime = { mode, status, remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId };
+      S.runtime = { mode, status, remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId, ...slices };
     } else if (status === 'overflow') {
-      S.runtime = { mode, status, overflowMs, elapsedMs, overflowSessionId, cycle: S.cycle || 0 };
+      S.runtime = { mode, status, overflowMs, elapsedMs, overflowSessionId, cycle: S.cycle || 0, ...slices };
     } else {
       S.runtime = null;
     }
@@ -712,6 +743,9 @@ import { THEMES, TROPHIES } from './trophies.js';
     mode = r.mode;
     elapsedMs = r.elapsedMs || 0;
     S.cycle = S.cycle || 0;
+    focusParts = Array.isArray(r.parts) ? r.parts.slice() : [];
+    partMs = r.partMs || 0;
+    partTaskId = r.partTaskId !== undefined ? r.partTaskId : (S.activeTaskId || null);
 
     if (r.status === 'running' && typeof r.endsAt === 'number') {
       const now = Date.now();
@@ -773,7 +807,10 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (status === 'running') {
       remainingMs -= dt;
       elapsedMs += dt;
-      if (mode === 'focus') partMs += dt;
+      if (mode === 'focus') {
+        partMs += dt;
+        if (now - lastSliceSave > 4000) { lastSliceSave = now; persistRuntime(); }
+      }
       if (remainingMs <= 0) {
         const over = -remainingMs;
         remainingMs = 0;
@@ -882,6 +919,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     }
     S.activeTaskId = nextId;
     partTaskId = nextId;
+    if (mode === 'focus' && (status === 'running' || status === 'paused')) persistRuntime();
   }
 
   /* close the slices of a finished (or left) block into per-task seconds */
@@ -962,8 +1000,10 @@ import { THEMES, TROPHIES } from './trophies.js';
   }
 
   function switchMode(next) {
+    // a block that is running (or paused) is not dropped by a stray click on another
+    // mode: pause it or press Reset first
+    if (status !== 'idle') return;
     if (next === mode) return;
-    leavePartial();
     overflowSessionId = null;
     setMode(next);
   }
@@ -1097,6 +1137,9 @@ import { THEMES, TROPHIES } from './trophies.js';
       const on = b.dataset.mode === mode;
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
+      const locked = status !== 'idle';
+      b.disabled = locked;
+      b.title = locked ? 'Pause or Reset the current block first' : '';
     });
 
     const dots = [];
@@ -1957,7 +2000,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   $('#clearDone').addEventListener('click', (e) => {
     e.preventDefault(); e.stopPropagation();
     S.tasks = S.tasks.filter((t) => !t.done);
-    if (!S.tasks.some((t) => t.id === S.activeTaskId)) S.activeTaskId = (S.tasks[0] || {}).id || null;
+    if (!S.tasks.some((t) => t.id === S.activeTaskId)) switchFocusTask((S.tasks[0] || {}).id || null);
     save(); panelsDirty = true; render();
   });
   $('#cubePeriods').addEventListener('click', (e) => {
@@ -2010,7 +2053,7 @@ import { THEMES, TROPHIES } from './trophies.js';
 
     const id = Date.now();
     S.tasks.push({ id, title, estimate: 1, done: false, projectId: pid });
-    if (!S.activeTaskId) S.activeTaskId = id;
+    if (!S.activeTaskId) switchFocusTask(id);
     input.value = '';
     save(); panelsDirty = true; render();
   });
