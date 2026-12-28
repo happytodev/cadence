@@ -284,8 +284,11 @@
     <label class="share-field"><span class="eyebrow">Avatar (optional)</span>
       <input id="shareAvatar" type="file" accept="image/*"></label>
     <button class="btn small" id="shareRank" type="button" hidden>Ask my Cadencer number</button>
+    <button class="btn small" id="sharePublish" type="button">Publish online</button>
+    <button class="btn small" id="shareDelete" type="button" hidden>Unpublish</button>
     <button class="btn small" id="shareClear" type="button">Clear</button>
   </div>
+  <p><a id="shareOnline" href="#" target="_blank" rel="noopener" hidden></a></p>
   <img id="scoreImg" alt="Cadence scorecard" width="600">
   <div class="share-actions">
     <a id="scoreDl" class="btn small" download="cadence-scorecard.png" href="#">Download 1200×630</a>
@@ -322,6 +325,7 @@
 </footer>
 
 <noscript><p style="padding:20px">Cadence is a local-first web app and needs JavaScript. Nothing is sent to a server.</p></noscript>
+<script src="js/qrcode.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

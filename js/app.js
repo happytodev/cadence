@@ -1857,6 +1857,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       name: (S.profile && S.profile.name) || '',
       avatar: (S.profile && S.profile.avatar) || '',
       rank: (S.profile && S.profile.rank) || 0,
+      cardUrl: (S.profile && S.profile.cardUrl) || '',
       date: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'),
       accent: accentColor(),
     };
@@ -1887,6 +1888,43 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     ctx.lineWidth = 1;
     ctx.stroke();
     return true;
+  }
+
+  /* a small QR code for the online scorecard link (library: js/qrcode.js, MIT) */
+  function drawQr(ctx, text, x, y, size) {
+    const qr = window.qrcode;
+    if (!qr || !text) return false;
+    try {
+      const q = qr(0, 'M');
+      q.addData(text);
+      q.make();
+      const n = q.getModuleCount();
+      const pad = 4;
+      const cell = Math.max(2, Math.floor((size - pad * 2) / n));
+      const full = cell * n + pad * 2;
+      const r = 6;
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + full, y, x + full, y + full, r);
+      ctx.arcTo(x + full, y + full, x, y + full, r);
+      ctx.arcTo(x, y + full, x, y, r);
+      ctx.arcTo(x, y, x + full, y, r);
+      ctx.closePath();
+      ctx.fillStyle = SC.panel;
+      ctx.fill();
+      ctx.strokeStyle = SC.line;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = SC.ink;
+      for (let row = 0; row < n; row++) {
+        for (let col = 0; col < n; col++) {
+          if (q.isDark(row, col)) ctx.fillRect(x + pad + col * cell, y + pad + row * cell, cell, cell);
+        }
+      }
+      ctx.restore();
+      return true;
+    } catch { return false; }
   }
 
   function drawScorecardEmpty(ctx, W, H, d) {
@@ -1962,6 +2000,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     // optional signature: the nickname sits under the tagline, the avatar by the date
     if (d.name) textAt(ctx, d.name, 76, 200, `400 24px ${SERIF_F}`, SC.ink);
 
+    if (d.cardUrl) drawQr(ctx, d.cardUrl, RX - 204, 496, 78);
+
     textAt(ctx, d.rank ? '#Cadencers · Cadencer #' + d.rank : '#Cadencers', 76, 556, `400 20px ${MONO_F}`, SC.ink);
     textAt(ctx, 'happytodev.github.io/cadence', 600, 556, `400 19px ${MONO_F}`, SC.muted, 'center');
     textAt(ctx, d.date, avatarImg ? RX - 76 : RX, 556, `400 19px ${MONO_F}`, SC.muted, 'right');
@@ -2032,6 +2072,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
      Cadencer number (asked from the counters server, only when sharing is on) */
   function refreshScorecard() {
     if (!$('#shareDlg').open) return;
+    showOnline((S.profile && S.profile.cardUrl) || '');
     const wide = drawScorecard('landscape');
     $('#scoreImg').src = wide;
     $('#scoreDl').href = wide;
@@ -2091,6 +2132,76 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       if ($('#shareName')) $('#shareName').value = '';
       if ($('#shareAvatar')) $('#shareAvatar').value = '';
       save();
+      refreshScorecard();
+    });
+  }
+
+  /* publish the scorecard online: the server keeps the PNG, answers a public link that
+     the card then carries as a QR code; the delete token stays on this device */
+  if ($('#sharePublish')) {
+    $('#sharePublish').addEventListener('click', async () => {
+      const btn = $('#sharePublish');
+      btn.disabled = true;
+      btn.textContent = 'Publishing…';
+      try {
+        const png = drawScorecard('landscape');
+        const res = await fetch(STATS_BASE + '/v1/card.json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: png }),
+        });
+        const j = await res.json();
+        if (j && j.url) {
+          S.profile = S.profile || {};
+          S.profile.cardUrl = j.url;
+          try { localStorage.setItem('cadence.card', JSON.stringify({ id: j.id, token: j.deleteToken })); } catch {}
+          save();
+          btn.textContent = 'Published';
+          showOnline(j.url);
+          refreshScorecard();
+        } else {
+          btn.textContent = 'Publish failed';
+          btn.disabled = false;
+        }
+      } catch {
+        btn.textContent = 'Publish failed';
+        btn.disabled = false;
+      }
+    });
+  }
+
+  function showOnline(url) {
+    const link = $('#shareOnline');
+    if (link) {
+      link.hidden = !url;
+      link.href = url || '#';
+      link.textContent = url || '';
+    }
+    const del = $('#shareDelete');
+    if (del) del.hidden = !url;
+  }
+
+  if ($('#shareDelete')) {
+    $('#shareDelete').addEventListener('click', async () => {
+      let saved = null;
+      try { saved = JSON.parse(localStorage.getItem('cadence.card') || 'null'); } catch {}
+      if (!saved) return;
+      const btn = $('#shareDelete');
+      btn.disabled = true;
+      btn.textContent = 'Unpublishing…';
+      try {
+        await fetch(STATS_BASE + '/v1/card-delete.json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: saved.id, token: saved.token }),
+        });
+      } catch {}
+      try { localStorage.removeItem('cadence.card'); } catch {}
+      if (S.profile) delete S.profile.cardUrl;
+      save();
+      btn.disabled = false;
+      btn.textContent = 'Unpublish';
+      showOnline('');
       refreshScorecard();
     });
   }
@@ -2772,7 +2883,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v31';
+  const APP_VERSION = 'v33';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
