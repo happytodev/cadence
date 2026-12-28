@@ -448,17 +448,29 @@ import { THEMES, TROPHIES } from './trophies.js';
         }
 
         // perched with the centre of mass outside its support: it tips over and falls
-        if (contact && Math.abs(b.x - contact.x) > HALF + 1 && Math.abs(b.vy) < 60
-            && Math.abs((b.y + HALF) - (contact.y - HALF)) < 1.8) {
-          // it tips over the edge: slips sideways clear of the cube, then falls straight
-          // down beside it, so the heap packs instead of throwing cubes away from it
-          const dir = b.x > contact.x ? 1 : -1;
-          b.x = contact.x + dir * (SZ + SKIN);
-          b.vx = dir * 26;
-          b.vy = 26;
-          b.y += 0.5;
-          rest = 0;
-          continue;
+        if (contact && Math.abs(b.vy) < 60 && Math.abs((b.y + HALF) - (contact.y - HALF)) < 1.8) {
+          // stability: the centre of mass has to sit over a support (or bridge two of
+          // them). Hanging with more than a quarter of its base past the edge, the cube
+          // tips over, slips beside the one it was resting on and falls to the floor.
+          let left = false, right = false, near = 99;
+
+          for (const p of placed) {
+            if (Math.abs(p.y - (b.y + SZ)) > 2.5) continue;
+            const off = b.x - p.x;
+            if (Math.abs(off) > HALF + 1) continue;
+            near = Math.min(near, Math.abs(off));
+            if (off <= 0) left = true; else right = true;
+          }
+
+          if (!((left && right) || near <= HALF - 3)) {
+            const dir = b.x >= contact.x ? 1 : -1;
+            b.x = contact.x + dir * (SZ + SKIN);
+            b.vx = dir * 26;
+            b.vy = 26;
+            b.y += 0.5;
+            rest = 0;
+            continue;
+          }
         }
 
         const settled = b.vy === 0 && Math.abs(b.vx) < 6 && (b.y >= floorY - 0.01 || contact);
@@ -487,10 +499,29 @@ import { THEMES, TROPHIES } from './trophies.js';
       placed.push({ x: b.x, y: b.y });
     }
 
-    return placed.map((b) => ({
-      x: Math.max(0, Math.min(fieldW - SZ, b.x - HALF)),
-      y: Math.max(0, Math.min(fieldH - SZ, b.y - HALF)),
-    }));
+    // a cube that came to rest astride the edge of the one under it leans on that edge:
+    // the further past the centre it sits, the steeper the tilt. A supported one stays flat.
+    return placed.map((b, i) => {
+      let r = 0;
+
+      if (b.y < floorY - 0.5) {
+        const under = placed.filter((p, j) => j !== i
+          && Math.abs(p.y - (b.y + SZ)) < 2.5 && Math.abs(p.x - b.x) <= HALF + 1);
+        const both = under.some((p) => b.x - p.x < 0) && under.some((p) => b.x - p.x > 0);
+
+        if (under.length === 1 && !both) {
+          const off = b.x - under[0].x;
+          const over = Math.abs(off) - 2.5;
+          if (over > 0) r = Math.sign(off) * Math.min(1, over / 2.4) * 12;
+        }
+      }
+
+      return {
+        x: Math.max(0, Math.min(fieldW - SZ, b.x - HALF)),
+        y: Math.max(0, Math.min(fieldH - SZ, b.y - HALF)),
+        r,
+      };
+    });
   }
 
   /* how many cubes the tray can visibly hold at this size */
@@ -1010,7 +1041,7 @@ import { THEMES, TROPHIES } from './trophies.js';
 
     field.innerHTML = shown.map((c, i) => {
       let style = `--c:${c.color}`;
-      if (!grid) style += `;--x:${pile[i].x.toFixed(1)}px;--y:${pile[i].y.toFixed(1)}px`;
+      if (!grid) style += `;--x:${pile[i].x.toFixed(1)}px;--y:${pile[i].y.toFixed(1)}px;--r:${pile[i].r.toFixed(1)}deg`;
       return `<span class="cube${c.pale ? ' is-pale' : ''}" data-id="${c.id}" data-tip="${escapeHtml(c.tip)}" style="${style}"></span>`;
     }).join('');
 
