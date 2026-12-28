@@ -115,6 +115,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   let saveQueued = null;
   let hydrated = false;
   function saveNow() {
+    if (follower) return Promise.resolve();
     if (!db || !hydrated) return Promise.resolve();
     const jobs = [idbPut('meta', metaOf(), 'state')];
     const seen = new Set();
@@ -126,13 +127,101 @@ import { THEMES, TROPHIES } from './trophies.js';
     for (const id of [...storedSessions.keys()]) {
       if (!seen.has(id)) { storedSessions.delete(id); jobs.push(idbDel('sessions', id)); }
     }
-    return Promise.all(jobs);
+    return Promise.all(jobs).then((r) => {
+      if (chan) chan.postMessage({ t: 'state', at: Date.now() });
+      return r;
+    });
   }
   const save = () => {
+    if (follower) return;
     if (saveQueued) return;
     saveQueued = setTimeout(() => { saveQueued = null; saveNow(); }, 120);
   };
   const flushSave = () => { if (saveQueued) { clearTimeout(saveQueued); saveQueued = null; } saveNow(); };
+
+  /* ---------- one live instance at a time ----------
+     The installed app and a browser tab share the same IndexedDB: if both ran the timer
+     they would record every focus twice. A Web Lock picks a single leader; the other
+     window becomes read-only and simply mirrors what the leader writes. */
+  let follower = false;
+  let chan = ('BroadcastChannel' in window) ? new BroadcastChannel('cadence-sync') : null;
+
+  function leadership() {
+    return new Promise((resolve) => {
+      if (!('locks' in navigator)) { resolve(true); return; }
+      navigator.locks.request('cadence-leader', { ifAvailable: true }, (lock) => {
+        if (!lock) { resolve(false); return; }
+        resolve(true);
+        return new Promise(() => {});   // hold the lock for the life of the page
+      });
+    });
+  }
+
+  function becomeFollower() {
+    follower = true;
+    stopLoop();
+    document.body.classList.add('is-follower');
+    const bar = $('#followerBar');
+    if (bar) bar.hidden = false;
+    const reload = $('#followerReload');
+    if (reload) reload.addEventListener('click', () => location.reload());
+    if (chan) chan.onmessage = () => { syncFollower(); };
+    window.addEventListener('focus', syncFollower);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncFollower(); });
+    // keep the countdown moving from the leader's timestamps
+    window.setInterval(() => {
+      const r = S.runtime;
+      if (r && r.status === 'running' && typeof r.endsAt === 'number') {
+        remainingMs = Math.max(0, r.endsAt - Date.now());
+        renderTimer();
+      }
+    }, 500);
+    syncFollower();
+  }
+
+  async function syncFollower() {
+    if (!follower || !db) return;
+    try {
+      const meta = await idbGet('meta', 'state');
+      const rows = await idbAll('sessions');
+      if (meta) {
+        S = {
+          ...S,
+          ...meta,
+          settings: { ...S.settings, ...(meta.settings || {}) },
+          ui: { ...S.ui, ...(meta.ui || {}) },
+          projects: Array.isArray(meta.projects) && meta.projects.length ? meta.projects : S.projects,
+          tasks: Array.isArray(meta.tasks) ? meta.tasks : [],
+          filled: meta.filled && typeof meta.filled === 'object' ? meta.filled : {},
+        };
+      }
+      S.sessions = rows.sort((a, b) => a.ts - b.ts);
+
+      const r = S.runtime;
+      const m = r && ['focus', 'short', 'long'].includes(r.mode) ? r.mode : 'focus';
+      mode = m;
+      elapsedMs = r ? (r.elapsedMs || 0) : 0;
+      if (r && r.status === 'running' && typeof r.endsAt === 'number' && r.endsAt > Date.now()) {
+        status = 'running';
+        remainingMs = r.endsAt - Date.now();
+      } else if (r && r.status === 'paused') {
+        status = 'paused';
+        remainingMs = typeof r.remainingMs === 'number' ? r.remainingMs : durationMs(mode);
+      } else if (r && r.status === 'overflow') {
+        status = 'overflow';
+        overflowMs = r.overflowMs || 0;
+      } else {
+        status = 'idle';
+        remainingMs = durationMs(mode);
+      }
+      focusParts = Array.isArray(r && r.parts) ? r.parts.slice() : [];
+      partMs = (r && r.partMs) || 0;
+      partTaskId = r && r.partTaskId !== undefined ? r.partTaskId : (S.activeTaskId || null);
+      S.cycle = S.cycle || 0;
+      panelsDirty = true;
+      render();
+    } catch {}
+  }
 
   async function hydrate() {
     try { db = await openDb(); } catch { db = null; }
@@ -1173,7 +1262,7 @@ import { THEMES, TROPHIES } from './trophies.js';
       const on = b.dataset.mode === mode;
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-selected', on ? 'true' : 'false');
-      const locked = status !== 'idle';
+      const locked = status !== 'idle' || follower;
       b.disabled = locked;
       b.title = locked ? 'Pause or Reset the current block first' : '';
     });
@@ -2278,6 +2367,7 @@ import { THEMES, TROPHIES } from './trophies.js';
 
 
   document.addEventListener('keydown', (e) => {
+    if (follower) return;
     const dlg = $('#shortcuts');
     if (dlg.open || $('#shareDlg').open) return;
     const tag = (e.target.tagName || '').toLowerCase();
@@ -2424,7 +2514,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v27';
+  const APP_VERSION = 'v28';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -2517,6 +2607,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     if ($('#setShare')) $('#setShare').checked = !!S.settings.shareCounts;
     applyGamification();
     remainingMs = durationMs(mode);
+    if (!(await leadership())) { becomeFollower(); return; }
     restoreRuntime();
     panelsDirty = true;
     render();

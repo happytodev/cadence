@@ -682,3 +682,14 @@ footer a { color: var(--muted); }
   .task-form input#taskInput { flex: 1 1 100%; }
   .task-form .task-pick { flex: 1 1 auto; max-width: none; min-width: 0; }
 }
+
+/* the second window (app + tab on the same storage) stays read-only */
+.follower-bar {
+  max-width: 1060px; margin: 10px auto 0; padding: 10px 14px; display: flex; gap: 12px; align-items: center;
+  justify-content: space-between; border: 1px solid var(--line); border-left: 4px solid var(--accent);
+  border-radius: 10px; background: var(--panel); font-size: 13px;
+}
+.follower-bar[hidden] { display: none; }
+body.is-follower .timer, body.is-follower .tasks { opacity: .72; }
+body.is-follower .timer button, body.is-follower .timer select, body.is-follower .timer input,
+body.is-follower .tasks button, body.is-follower .tasks select, body.is-follower .tasks input { pointer-events: none; }
