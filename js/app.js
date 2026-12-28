@@ -272,9 +272,12 @@ import { THEMES, TROPHIES } from './trophies.js';
         const color = s.color || p.color;
         const baseSec = s.seconds != null ? s.seconds : (s.minutes || 25) * 60;
         const task = s.taskTitle ? ' · ' + s.taskTitle : '';
+        const when = new Date(s.ts);
+        const stamp = String(when.getFullYear() % 100).padStart(2, '0') + '/'
+          + String(when.getMonth() + 1).padStart(2, '0') + '/' + String(when.getDate()).padStart(2, '0');
         out.push({
           id: s.id, projectId: s.projectId, color, pale: false, seconds: baseSec,
-          tip: `${p.name} · ${fmtDur(baseSec)}${task}`,
+          tip: `${stamp} · ${p.name} · ${fmtDur(baseSec)}${task}`,
         });
         let remaining = s.overflowSeconds != null ? s.overflowSeconds : (s.overflowMin || 0) * 60;
         let i = 0;
@@ -282,7 +285,7 @@ import { THEMES, TROPHIES } from './trophies.js';
           const block = Math.min(25 * 60, remaining);
           out.push({
             id: s.id + '-ov' + i, projectId: s.projectId, color, pale: true, seconds: block,
-            tip: `${p.name} · ${fmtDur(block)} overflow${task}`,
+            tip: `${stamp} · ${p.name} · ${fmtDur(block)} overflow${task}`,
           });
           remaining -= block;
           i++;
@@ -585,7 +588,15 @@ import { THEMES, TROPHIES } from './trophies.js';
     };
     S.sessions.push(session);
     if (S.sessions.length === 1) requestPersist();
-    if (!partial) { spendOnQuest(); if (S.settings.shareCounts) queuePing(session); }
+    if (!partial) {
+      spendOnQuest();
+      if (task) {
+        // the forecast goes down by one pomodoro; past the plan, the extra blocks pile up
+        if ((task.estimate || 0) > 0) task.estimate -= 1;
+        else task.over = (task.over || 0) + 1;
+      }
+      if (S.settings.shareCounts) queuePing(session);
+    }
     save();
     panelsDirty = true;
     return session;
@@ -738,7 +749,11 @@ import { THEMES, TROPHIES } from './trophies.js';
   const nextBreakMode = () => (S.cycle > 0 && S.cycle % S.settings.cycles === 0 ? 'long' : 'short');
 
   function setMode(next) {
+    // the dots count the focus blocks of the current group: leaving the long break —
+    // finished, skipped or switched away — starts a fresh group of dots
+    const leavingLong = mode === 'long' && next !== 'long';
     mode = next;
+    if (leavingLong) S.cycle = 0;
     status = 'idle';
     remainingMs = durationMs(mode);
     elapsedMs = 0;
@@ -949,6 +964,7 @@ import { THEMES, TROPHIES } from './trophies.js';
             <span class="task-est">
               <button class="est-btn" type="button" data-act="dec" aria-label="Fewer pomodoros">−</button>
               <span>${t.estimate} × ${S.settings.focus} min</span>
+              ${t.over ? `<span class="task-over" title="Pomodoros spent on this task beyond its plan">+${t.over} over plan</span>` : ''}
               <button class="est-btn" type="button" data-act="inc" aria-label="More pomodoros">+</button>
             </span>
             <select class="task-project" style="--c:${p.color}" aria-label="Project for ${escapeHtml(t.title)}">
