@@ -224,6 +224,10 @@ import { THEMES, TROPHIES } from './trophies.js';
   let animateCubes = false;
   let lastCubeSig = '';
   let newProjColor = PALETTE[0].color;
+  let fillSig = '';
+  let fillAnimating = false;
+  let collapseTopOrigin = null;
+  const FILL_CUBES = { focus: 10, short: 5, long: 5 };
 
   const durationMs = (m) => S.settings[m] * 60000;
 
@@ -715,6 +719,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     } else {
       notify('Focus session done', 'Break time.');
       overflowSessionId = null;
+      collapseTimeFill(true);
       setMode(nextBreakMode());
       if (S.settings.autoBreak) start();
     }
@@ -725,6 +730,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (mode === 'long') { S.cycle = 0; save(); }
     notify(mode === 'long' ? 'Long break over' : 'Break over', 'Back to work when you are ready.');
     overflowSessionId = null;
+    collapseTimeFill(false);
     setMode('focus');
     if (S.settings.autoFocus) start();
   }
@@ -779,6 +785,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     }
     overflowSessionId = null;
     const wasFocus = mode === 'focus';
+    if (wasFocus) collapseTimeFill(!!pendingDrop);
     setMode(wasFocus ? nextBreakMode() : 'focus');
     const auto = wasFocus ? S.settings.autoBreak : S.settings.autoFocus;
     if (auto) start();
@@ -807,6 +814,64 @@ import { THEMES, TROPHIES } from './trophies.js';
     leavePartial();
     overflowSessionId = null;
     setMode(next);
+  }
+
+  /* ---------- the timer column: one cube = a slice of the block ---------- */
+  function renderTimeFill() {
+    const el = $('#timeFill');
+    if (!el) return;
+    if (!S.settings.gamification) { el.innerHTML = ''; fillSig = ''; return; }
+    if (fillAnimating) return;
+
+    const n = FILL_CUBES[mode];
+    const sig = mode + ':' + n;
+    if (sig !== fillSig) {
+      fillSig = sig;
+      el.dataset.mode = mode;
+      el.classList.remove('is-collapsing');
+      el.innerHTML = Array.from({ length: n }, (_, i) => `<i data-i="${i}"><b></b></i>`).join('');
+    }
+
+    const total = durationMs(mode) || 1;
+    const done = status === 'idle' ? 0 : (status === 'overflow' ? 1 : Math.min(1, Math.max(0, 1 - remainingMs / total)));
+    const pos = done * n;
+
+    Array.from(el.children).forEach((c, i) => {
+      const f = Math.max(0, Math.min(1, pos - i));
+      c.style.setProperty('--f', f.toFixed(3));
+      c.classList.toggle('is-next', f > 0 && f < 1);
+    });
+  }
+
+  /* the block is over: the column falls, top cube first, and the top one is the cube
+     that leaves for the Cubes tray (releaseTop) */
+  function collapseTimeFill(releaseTop) {
+    const el = $('#timeFill');
+    if (!el || el.hidden || !el.children.length || reducedMotion()) return;
+
+    const kids = Array.from(el.children);
+    const n = kids.length;
+    const top = kids[n - 1];
+
+    if (releaseTop) {
+      const r = top.getBoundingClientRect();
+      collapseTopOrigin = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      top.classList.add('is-gone');
+    }
+
+    kids.forEach((c, i) => {
+      c.style.setProperty('--drop', (i * 17 + 4) + 'px');
+      c.style.setProperty('--spin', (((i * 37) % 20) - 10) + 'deg');
+      c.style.setProperty('--i', String(n - 1 - i));
+    });
+    el.classList.add('is-collapsing');
+    fillAnimating = true;
+
+    window.setTimeout(() => {
+      fillAnimating = false;
+      fillSig = '';
+      renderTimer();
+    }, 800);
   }
 
   /* ---------- render: timer ---------- */
@@ -864,6 +929,8 @@ import { THEMES, TROPHIES } from './trophies.js';
     const task = activeTask();
     $('#currentTask').textContent = task ? task.title : 'no task selected';
     $('#currentProject').textContent = task ? '· ' + proj(task.projectId).name : '';
+
+    renderTimeFill();
   }
 
   /* ---------- render: panels (tasks, stats, cubes) ---------- */
@@ -1052,9 +1119,10 @@ import { THEMES, TROPHIES } from './trophies.js';
       pendingDrop = null;
       if (el && clock && !reducedMotion()) {
         const t = el.getBoundingClientRect();
-        const c = clock.getBoundingClientRect();
-        const dx = (c.left + c.width / 2) - (t.left + t.width / 2);
-        const dy = (c.top + c.height / 2) - (t.top + t.height / 2);
+        const from = collapseTopOrigin || (() => { const c = clock.getBoundingClientRect(); return { x: c.left + c.width / 2, y: c.top + c.height / 2 }; })();
+        collapseTopOrigin = null;
+        const dx = from.x - (t.left + t.width / 2);
+        const dy = from.y - (t.top + t.height / 2);
         el.animate(
           [
             { transform: `translate(${dx}px, ${dy}px) scale(2.6) rotate(-30deg)`, opacity: 0.15 },
