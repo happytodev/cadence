@@ -1213,13 +1213,21 @@ import { THEMES, TROPHIES } from './trophies.js';
     if (!task) { el.hidden = true; el.innerHTML = ''; return; }
     el.hidden = false;
 
-    const spent = task.spent || 0;
-    const left = Math.max(0, task.estimate || 0);
-    const over = task.over || 0;
-    const total = spent + left;
-
-    const bank = Math.max(0, task.bankMs || 0);
+    // live view: the bank plus the slices already worked in the running (or paused)
+    // focus, so the countdown of planned pomodoros moves while the block is in progress
     const focusMs = durationMs('focus');
+    let liveMs = Math.max(0, task.bankMs || 0);
+    if (mode === 'focus') {
+      focusParts.forEach((q) => { if (q.taskId === task.id) liveMs += q.ms; });
+      if (partTaskId === task.id && (status === 'running' || status === 'paused')) liveMs += partMs;
+    }
+    const consumed = Math.floor(liveMs / focusMs);
+    const bank = liveMs - consumed * focusMs;
+
+    const spent = (task.spent || 0) + consumed;
+    const left = Math.max(0, (task.estimate || 0) - consumed);
+    const over = (task.over || 0) + Math.max(0, consumed - (task.estimate || 0));
+    const total = spent + left;
     const part = left > 0 && bank > 0 ? Math.min(1, bank / focusMs) : 0;
 
     const pips = [];
@@ -2416,7 +2424,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v26';
+  const APP_VERSION = 'v27';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
