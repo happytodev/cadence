@@ -298,6 +298,7 @@ kbd {
   gap: 12px; flex-wrap: wrap;
 }
 .cubes-head .eyebrow { display: block; margin-top: 3px; }
+.cube-periods { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .cube-field {
   position: relative; margin-top: 16px; padding-top: 14px;
   border-top: 1px solid var(--line-soft);
@@ -351,7 +352,7 @@ kbd {
   font-family: var(--mono); font-size: 11px; letter-spacing: .02em;
 }
 .theme-filter .chip i { font-style: normal; color: var(--muted); }
-.theme-filter .chip.is-on { border-color: var(--accent); color: var(--accent); }
+.theme-filter .chip.is-on { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .theme-filter .chip.is-on i { color: var(--accent); }
 .trophy-theme h3 {
   margin: 20px 0 0; font-family: var(--serif); font-weight: 400; font-size: 17px;

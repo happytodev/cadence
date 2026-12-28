@@ -104,7 +104,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     sessions: [],
     cycle: 0,
     arranged: false,
-    ui: { theme: 'light', accent: 'brick', trophyTheme: 'all' },
+    ui: { theme: 'light', accent: 'brick', trophyTheme: 'all', cubePeriod: 'day' },
   });
 
   let S = emptyState();
@@ -256,10 +256,12 @@ import { THEMES, TROPHIES } from './trophies.js';
     return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
   };
 
-  function todayCubes() {
+  /* the cubes of one set of sessions: one solid cube per finished pomodoro, one pale
+     cube per 25 minutes of overflow */
+  function buildCubes(sessions) {
     const out = [];
-    S.sessions
-      .filter((s) => isToday(s.ts) && !s.partial)
+    sessions
+      .filter((s) => !s.partial)
       .sort((a, b) => a.ts - b.ts)
       .forEach((s) => {
         const p = proj(s.projectId);
@@ -284,6 +286,33 @@ import { THEMES, TROPHIES } from './trophies.js';
       });
     return out;
   }
+
+  /* which sessions the Cubes card shows */
+  const CUBE_PERIODS = [
+    { id: 'day', name: 'Today' },
+    { id: 'month', name: 'This month' },
+    { id: 'year', name: 'This year' },
+    { id: 'all', name: 'All time' },
+  ];
+  const cubePeriod = () => (CUBE_PERIODS.some((p) => p.id === S.ui.cubePeriod) ? S.ui.cubePeriod : 'day');
+  function periodSessions(period) {
+    const now = new Date();
+    if (period === 'month') {
+      return S.sessions.filter((s) => {
+        const d = new Date(s.ts);
+        return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth();
+      });
+    }
+    if (period === 'year') return S.sessions.filter((s) => new Date(s.ts).getFullYear() === now.getFullYear());
+    if (period === 'all') return S.sessions;
+    return todaySessions();
+  }
+  const cubesFor = (period) => buildCubes(periodSessions(period));
+  const todayCubes = () => cubesFor('day');
+  const periodMinutes = (period) => Math.round(periodSessions(period).reduce((a, s) => a + sessionSeconds(s), 0) / 60);
+  const periodLabel = (mins) => (mins >= 60
+    ? Math.floor(mins / 60) + ' h ' + String(mins % 60).padStart(2, '0')
+    : mins + ' min');
 
   const hash = (str) => {
     let h = 2166136261;
@@ -353,70 +382,122 @@ import { THEMES, TROPHIES } from './trophies.js';
     return need;
   }
 
-  /* ---------- cube physics (little 2D gravity sim, deterministic) ---------- */
+  /* ---------- cube physics: axis-aligned squares, deterministic ----------
+     A cube is a square, not a disc: two cubes side by side leave no gap between them,
+     so a falling cube lands on their top instead of wedging in the middle. When its
+     centre comes to rest past the edge of the cube under it, that cube is no longer
+     under the centre of mass: the contact pushes it sideways and it tips off to the
+     floor. The horizontal start comes from the cube id — scattered, but the same pile
+     every render — and a resting cube is never rotated. */
   function simulatePile(cubes, fieldW, fieldH) {
-    const SIZE = 16, R = 9, PAD = 8;           // R: collision radius, a touch over half a side
-    const FLOOR = Math.max(R + PAD, fieldH - SIZE / 2 - 6);
-    const g = 2600, dt = 1 / 120, STEPS = 380;
-    // the drop zone is a tray: the whole field on narrow screens, ~420 px on desktop,
-    // so a day's worth of cubes actually piles up instead of lining the floor
-    const ZONE = Math.min(fieldW, 420);
-    const span = Math.max(1, ZONE - 2 * (PAD + R));
-    const bodies = cubes.map((c, i) => {
-      const h = hash(c.id);
-      const r1 = (h % 1000) / 1000;
-      const r2 = ((h >>> 10) % 1000) / 1000;
-      // triangular distribution: lands anywhere, mostly near the middle, so a heap can form
-      const rnd = (r1 + r2) / 2;
-      return {
-        x: PAD + R + rnd * span,
-        y: -SIZE - ((i * 47) % 170) - r1 * 40,   // fall from above, staggered
-        vx: 0, vy: 0,
-      };
-    });
-    for (let s = 0; s < STEPS; s++) {
-      for (const b of bodies) {
+    const SZ = 16, HALF = SZ / 2, PAD = 6, SKIN = 1.2;
+    // the tray is as wide as the heap needs (~3 cubes of height), centred in the card:
+    // four cubes form a little stack instead of four tiles lost across the field
+    const wantW = Math.max(SZ * 7, Math.min(fieldW - 2 * PAD, 640, Math.round(cubes.length / 2) * 17));
+    const OFFSET = Math.max(PAD, Math.round((fieldW - wantW) / 2));
+    const minX = OFFSET + HALF, maxX = OFFSET + wantW - HALF;
+    const floorY = fieldH - 2 - HALF;
+    const g = 2400, dt = 1 / 120, STEPS = 240;
+    const placed = [];
+
+    // newest first: when the tray is full the oldest cubes stay out of view
+    for (let i = cubes.length - 1; i >= 0; i--) {
+      const h = hash(cubes[i].id);
+      const rx = (h % 8192) / 8192, ry = ((h >>> 13) % 512) / 512;
+
+      const b = { x: minX + rx * (maxX - minX), y: -SZ - ry * 110, vx: 0, vy: 0 };
+      let rest = 0;
+
+      for (let s = 0; s < STEPS; s++) {
         b.vy += g * dt;
-        b.y += b.vy * dt;
         b.x += b.vx * dt;
-        if (b.x < R + PAD) { b.x = R + PAD; b.vx = 0; }
-        if (b.x > ZONE - R - PAD) { b.x = ZONE - R - PAD; b.vx = 0; }
-        if (b.y > FLOOR) {
-          b.y = FLOOR;
-          b.vy = b.vy > 130 ? -b.vy * 0.22 : 0;   // a small bounce, then rest
-          b.vx *= 0.55;                            // friction on the floor
-        }
-      }
-      for (let it = 0; it < 4; it++) {
-        for (let i = 0; i < bodies.length; i++) {
-          for (let j = i + 1; j < bodies.length; j++) {
-            const a = bodies[i], b = bodies[j];
-            let dx = b.x - a.x, dy = b.y - a.y;
-            const min = 2 * R;
-            const d2 = dx * dx + dy * dy;
-            if (d2 >= min * min) continue;
-            let d = Math.sqrt(d2);
-            if (d < 0.01) { dx = 0.01; d = 0.01; }
-            const nx = dx / d, ny = dy / d;
-            const push = (min - d) / 2;
-            a.x -= nx * push; a.y -= ny * push;
-            b.x += nx * push; b.y += ny * push;
-            const va = a.vx * nx + a.vy * ny;      // a moving toward b
-            if (va > 0) { a.vx -= nx * va; a.vy -= ny * va; }
-            const vb = b.vx * nx + b.vy * ny;      // b moving toward a
-            if (vb < 0) { b.vx -= nx * vb; b.vy -= ny * vb; }
+        b.y += b.vy * dt;
+
+        if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx) * 0.3; }
+        if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx) * 0.3; }
+
+        let contact = null;
+
+        for (const p of placed) {
+          const dx = b.x - p.x, dy = b.y - p.y;
+          const ox = SZ + SKIN - Math.abs(dx);
+          const oy = SZ + SKIN - Math.abs(dy);
+          if (ox <= 0 || oy <= 0) continue;
+
+          if (oy <= ox) {
+            if (dy < 0) {               // came from above: it rests on the top face
+              b.y -= oy;
+              b.vy = b.vy > 160 ? -b.vy * 0.18 : 0;
+              b.vx *= 0.72;
+              contact = p;
+            } else {                     // hit a bottom face on the way up
+              b.y += oy;
+              b.vy = Math.max(0, b.vy);
+            }
+          } else {                       // side contact: a slow cube stops there, a fast
+            b.x += dx >= 0 ? ox : -ox;   // one slides off and keeps falling
+            b.vx = Math.abs(b.vx) > 70 ? (dx >= 0 ? 1 : -1) * Math.abs(b.vx) * 0.45 : 0;
           }
         }
+
+        if (b.y > floorY) {
+          b.y = floorY;
+          b.vy = b.vy > 150 ? -b.vy * 0.2 : 0;
+          b.vx *= 0.62;
+          contact = null;
+        }
+
+        // perched with the centre of mass outside its support: it tips over and falls
+        if (contact && Math.abs(b.x - contact.x) > HALF + 1 && Math.abs(b.vy) < 60
+            && Math.abs((b.y + HALF) - (contact.y - HALF)) < 1.8) {
+          // it tips over the edge: slips sideways clear of the cube, then falls straight
+          // down beside it, so the heap packs instead of throwing cubes away from it
+          const dir = b.x > contact.x ? 1 : -1;
+          b.x = contact.x + dir * (SZ + SKIN);
+          b.vx = dir * 26;
+          b.vy = 26;
+          b.y += 0.5;
+          rest = 0;
+          continue;
+        }
+
+        const settled = b.vy === 0 && Math.abs(b.vx) < 6 && (b.y >= floorY - 0.01 || contact);
+        rest = settled ? rest + 1 : 0;
+        if (rest > 12) break;
       }
+
+      // a last pass that pushes the new cube out of any remaining overlap, so no two
+      // cubes ever share pixels in the finished pile
+      for (let k = 0; k < 12; k++) {
+        let moved = false;
+        for (const p of placed) {
+          const dx = b.x - p.x, dy = b.y - p.y;
+          const ox = SZ - Math.abs(dx), oy = SZ - Math.abs(dy);
+          if (ox <= 0.2 || oy <= 0.2) continue;
+          if (oy <= ox) b.y += dy >= 0 ? oy : -oy;
+          else b.x += dx >= 0 ? ox : -ox;
+          moved = true;
+        }
+        if (!moved) break;
+      }
+
+      // no room left above the field: the next cube would stick out of the tray
+      if (b.y - HALF < 2) break;
+
+      placed.push({ x: b.x, y: b.y });
     }
-    return bodies.map((b, i) => {
-      const h = hash(cubes[i].id);
-      return {
-        x: Math.min(Math.max(b.x - SIZE / 2, 0), Math.max(0, fieldW - SIZE)),
-        y: Math.min(Math.max(b.y - SIZE / 2, 0), Math.max(0, fieldH - SIZE)),
-        r: ((h >>> 11) % 31) - 15,
-      };
-    });
+
+    return placed.map((b) => ({
+      x: Math.max(0, Math.min(fieldW - SZ, b.x - HALF)),
+      y: Math.max(0, Math.min(fieldH - SZ, b.y - HALF)),
+    }));
+  }
+
+  /* how many cubes the tray can visibly hold at this size */
+  function pileCapacity(w, h) {
+    const cols = Math.max(1, Math.floor(Math.min(w - 2 * 6, 640) / 17));
+    const rows = Math.max(1, Math.floor((h - 4) / 17));
+    return Math.min(240, Math.max(12, cols * rows));
   }
 
   /* ---------- sound / notify ---------- */
@@ -824,6 +905,7 @@ import { THEMES, TROPHIES } from './trophies.js';
     }).join('');
 
     renderProjects();
+    renderPeriods();
     renderCubes();
     renderLegend();
     renderTrophies();
@@ -905,22 +987,30 @@ import { THEMES, TROPHIES } from './trophies.js';
 
   function renderCubeField() {
     const field = $('#cubeField');
-    const cubes = todayCubes();
+    const cubes = cubesFor(cubePeriod());
     const grid = !!S.arranged;
     const animate = animateCubes;
     animateCubes = false;
     field.dataset.mode = grid ? 'grid' : 'pile';
 
+    const w = field.clientWidth || 600;
+    const h = field.clientHeight || 150;
+    // a month or a year holds more cubes than the tray can show: draw the latest ones
+    const cap = pileCapacity(w, h);
+    let shown = cubes.length > cap ? cubes.slice(cubes.length - cap) : cubes;
+
     let pile = null;
     if (!grid) {
-      const w = field.clientWidth || 600;
-      const h = field.clientHeight || 150;
-      pile = simulatePile(cubes, w, h);
+      // the simulation settles the newest cubes first and stops when the tray is full
+      const settled = simulatePile(shown, w, h);
+      const drawn = settled.length;
+      shown = shown.slice(shown.length - drawn);
+      pile = settled.reverse();
     }
 
-    field.innerHTML = cubes.map((c, i) => {
+    field.innerHTML = shown.map((c, i) => {
       let style = `--c:${c.color}`;
-      if (!grid) style += `;--x:${pile[i].x.toFixed(1)}px;--y:${pile[i].y.toFixed(1)}px;--r:${pile[i].r}deg`;
+      if (!grid) style += `;--x:${pile[i].x.toFixed(1)}px;--y:${pile[i].y.toFixed(1)}px`;
       return `<span class="cube${c.pale ? ' is-pale' : ''}" data-id="${c.id}" data-tip="${escapeHtml(c.tip)}" style="${style}"></span>`;
     }).join('');
 
@@ -959,24 +1049,43 @@ import { THEMES, TROPHIES } from './trophies.js';
   }
 
   function renderCubes() {
-    const cubes = todayCubes();
-    const sig = cubes.map((c) => c.id).join(',') + '|' + (S.arranged ? 'grid' : 'pile');
+    const period = cubePeriod();
+    const cubes = cubesFor(period);
+    const last = cubes.length ? cubes[cubes.length - 1].id : '';
+    const sig = period + ':' + cubes.length + ':' + last + '|' + (S.arranged ? 'grid' : 'pile');
     if (sig !== lastCubeSig || pendingDrop || animateCubes) {
       lastCubeSig = sig;
       renderCubeField();
     }
 
+    const field = $('#cubeField');
+    const drawn = S.arranged
+      ? Math.min(cubes.length, pileCapacity(field.clientWidth || 600, field.clientHeight || 150))
+      : field.querySelectorAll('.cube').length;
     const solid = cubes.filter((c) => !c.pale).length;
     const pale = cubes.length - solid;
-    $('#cubeSummary').textContent = `${solid} pomodoro${solid === 1 ? '' : 's'}${pale ? ' · ' + pale + ' overflow cube' + (pale === 1 ? '' : 's') : ''} · ${todayMinutes()} min`;
+    const bits = [];
+    if (pale) bits.push(pale + ' overflow cube' + (pale === 1 ? '' : 's'));
+    bits.push(periodLabel(periodMinutes(period)));
+    if (drawn < cubes.length) bits.push('latest ' + drawn + ' shown');
+    $('#cubeSummary').textContent = `${solid} pomodoro${solid === 1 ? '' : 's'} · ${bits.join(' · ')}`;
 
     const btn = $('#btnArrange');
     btn.textContent = S.arranged ? 'Scatter' : 'Arrange';
     btn.title = S.arranged ? 'Back to a loose pile' : 'Sort in completion order, GitHub-style rows';
   }
 
+  function renderPeriods() {
+    const cur = cubePeriod();
+    $('#cubePeriods').innerHTML = CUBE_PERIODS.map((p) => {
+      const n = cubesFor(p.id).filter((c) => !c.pale).length;
+      const on = p.id === cur;
+      return `<button class="chip${on ? ' is-on' : ''}" type="button" role="tab" aria-selected="${on}" data-period="${p.id}">${p.name} <i>${n}</i></button>`;
+    }).join('');
+  }
+
   function renderLegend() {
-    const cubes = todayCubes();
+    const cubes = cubesFor(cubePeriod());
     const items = S.projects.map((p) => {
       const n = cubes.filter((c) => !c.pale && c.projectId === p.id).length;
       return `<span class="legend-item${n ? '' : ' is-zero'}"><i style="--c:${p.color}"></i>${escapeHtml(p.name)}${n ? ' ×' + n : ''}</span>`;
@@ -1262,6 +1371,16 @@ import { THEMES, TROPHIES } from './trophies.js';
   $('#btnSkip').addEventListener('click', skip);
   $('#btnReset').addEventListener('click', resetTimer);
   $('#btnArrange').addEventListener('click', toggleArrange);
+  $('#cubePeriods').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-period]');
+    if (!b || b.dataset.period === cubePeriod()) return;
+    S.ui.cubePeriod = b.dataset.period;
+    lastCubeSig = '';
+    pendingDrop = null;
+    save();
+    panelsDirty = true;
+    render();
+  });
   $('#shortcutsBtn').addEventListener('click', openShortcuts);
 
   document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => switchMode(b.dataset.mode)));
