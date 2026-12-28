@@ -152,20 +152,20 @@ kbd {
 /* the timer fills its own column of cubes: one cube = a slice of the block.
    Colours follow the mode: focus brick, short break teal, long break plum. */
 .timefill {
-  display: flex; flex-direction: column-reverse; gap: 3px; align-items: center;
-  align-self: center; margin-right: 6px; --fill: var(--accent);
+  display: flex; flex-direction: row; gap: 4px; align-items: center;
+  width: 100%; margin: 12px 0 0; --fill: var(--accent);
 }
 .timefill[hidden] { display: none; }
 .timefill[data-mode="short"] { --fill: #2f7d6b; }
 .timefill[data-mode="long"] { --fill: #8a5a8f; }
 .timefill i {
-  position: relative; display: block; width: 14px; height: 14px; border-radius: 2px; overflow: hidden;
+  position: relative; display: block; flex: 1 1 0; height: 13px; min-width: 0; border-radius: 3px; overflow: hidden;
   background: color-mix(in srgb, var(--fill) 18%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fill) 28%, transparent);
 }
 .timefill i b {
   position: absolute; inset: 0; background: var(--fill);
-  transform-origin: bottom; transform: scaleY(var(--f, 0));
+  transform-origin: left center; transform: scaleX(var(--f, 0));
 }
 .timefill i.is-next { box-shadow: 0 0 0 1px var(--fill); }
 
@@ -669,4 +669,9 @@ footer a { color: var(--muted); }
 .clock { min-width: 0; }
 
 .clock-row { gap: 10px; }
-.clock-tag { max-width: 78px; font-size: 9.5px; padding-bottom: 6px; }
+.clock-tag { max-width: 120px; font-size: 9.5px; padding-bottom: 6px; }
+
+/* cubes not started yet stay neutral (they used to take the active project's colour,
+   which made the whole bar look like it had switched) */
+.timefill i.is-idle { background: color-mix(in srgb, var(--muted) 13%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--muted) 22%, transparent); }
+.timefill i.is-idle b { display: none; }

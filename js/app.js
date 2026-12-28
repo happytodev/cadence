@@ -1048,8 +1048,8 @@ import { THEMES, TROPHIES } from './trophies.js';
       push(partTaskId, partMs);
     }
 
-    const fallbackTask = activeTask();
-    const fallback = fallbackTask ? proj(fallbackTask.projectId || 'none').color : null;
+    // no colour for a cube whose slice has not started: it stays neutral until work lands in it
+    const fallback = null;
 
     const out = [];
     for (let k = 0; k < n; k++) {
@@ -1091,8 +1091,10 @@ import { THEMES, TROPHIES } from './trophies.js';
       const f = Math.max(0, Math.min(1, pos - i));
       c.style.setProperty('--f', f.toFixed(3));
       c.classList.toggle('is-next', f > 0 && f < 1);
-      if (colors && colors[i]) c.style.setProperty('--fill', colors[i]);
-      else c.style.removeProperty('--fill');
+      if (colors) {
+        if (colors[i]) { c.style.setProperty('--fill', colors[i]); c.classList.remove('is-idle'); }
+        else { c.style.removeProperty('--fill'); c.classList.add('is-idle'); }
+      } else { c.style.removeProperty('--fill'); c.classList.remove('is-idle'); }
     });
   }
 
@@ -2414,7 +2416,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v24';
+  const APP_VERSION = 'v25';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
