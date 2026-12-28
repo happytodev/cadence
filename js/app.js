@@ -311,7 +311,7 @@ import { THEMES, TROPHIES } from './trophies.js';
   const todayCubes = () => cubesFor('day');
   const periodMinutes = (period) => Math.round(periodSessions(period).reduce((a, s) => a + sessionSeconds(s), 0) / 60);
   const periodLabel = (mins) => (mins >= 60
-    ? Math.floor(mins / 60) + ' h ' + String(mins % 60).padStart(2, '0')
+    ? Math.floor(mins / 60) + 'h ' + String(mins % 60).padStart(2, '0') + 'm'
     : mins + ' min');
 
   const hash = (str) => {
