@@ -1450,7 +1450,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           <span class="task-meta">
             <span class="task-est">
               <button class="est-btn" type="button" data-act="dec" aria-label="Fewer focus blocks">−</button>
-              <span>${(t.estimate || 0) === 0 ? 'plan done' : t.estimate + ' × ' + S.settings.focus + ' min'}</span>
+              <button class="task-est-n" type="button" data-act="hist" title="Planned: ${t.estimate || 0} × ${S.settings.focus} min · ${t.spent || 0} done${t.over ? ' · +' + t.over + ' over plan' : ''} — click for the history">${(t.estimate || 0) === 0 ? 'plan done' : t.estimate + ' × ' + S.settings.focus + ' min'}</button>
               ${(t.spent || 0) > 0 ? `<span class="task-spent" title="Focus blocks finished on this task inside its plan">${t.spent} done</span>` : ''}
               ${t.over ? `<span class="task-over" title="Focus blocks spent on this task beyond its plan">+${t.over} over plan</span>` : ''}
               <button class="est-btn" type="button" data-act="inc" aria-label="More focus blocks">+</button>
@@ -2727,7 +2727,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
 
     const id = Date.now();
-    S.tasks.push({ id, title, estimate: 1, done: false, projectId: pid, updatedAt: id });
+    S.tasks.push({ id, title, estimate: 1, done: false, projectId: pid, updatedAt: id, hist: [{ ts: id, d: 1, to: 1, how: 'new' }] });
     if (!S.activeTaskId) switchFocusTask(id);
     input.value = '';
     save(); panelsDirty = true; render();
@@ -2798,6 +2798,63 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     renameTask(li, Number(li.dataset.id));
   }
 
+  /* every change to a task's plan is kept with its date: the row always shows how many
+     focus blocks are assigned to it, and the figure opens the history of how it got there */
+  function logEst(t, d, how) {
+    t.hist = Array.isArray(t.hist) ? t.hist : [];
+    t.hist.push({ ts: Date.now(), d: d, to: t.estimate || 0, ...(how ? { how: how } : {}) });
+    if (t.hist.length > 80) t.hist = t.hist.slice(-80);
+  }
+
+  const HIST_L = {
+    en: {
+      planned: (n, f) => 'planned ' + n + ' × ' + f + ' min', done: (n) => n + ' done', over: (n) => '+' + n + ' over plan',
+      created: (n, f) => 'created with ' + n + ' × ' + f + ' min', added: (to, f) => '+1 → ' + to + ' × ' + f + ' min',
+      removed: (to, f) => '−1 → ' + to + ' × ' + f + ' min', took: (n) => 'an over-plan block came back into the plan (' + n + ' left)',
+      close: 'Close', empty: 'no change recorded',
+    },
+    fr: {
+      planned: (n, f) => 'prévu ' + n + ' × ' + f + ' min', done: (n) => n + ' fait' + (n > 1 ? 's' : ''), over: (n) => '+' + n + ' hors plan',
+      created: (n, f) => 'créée avec ' + n + ' × ' + f + ' min', added: (to, f) => '+1 → ' + to + ' × ' + f + ' min',
+      removed: (to, f) => '−1 → ' + to + ' × ' + f + ' min', took: (n) => 'un bloc hors plan revient dans le plan (' + n + ' restant' + (n > 1 ? 's' : '') + ')',
+      close: 'Fermer', empty: 'aucune modification enregistrée',
+    },
+    pl: {
+      planned: (n, f) => 'zaplanowano ' + n + ' × ' + f + ' min', done: (n) => n + ' zrobione', over: (n) => '+' + n + ' ponad plan',
+      created: (n, f) => 'utworzone z ' + n + ' × ' + f + ' min', added: (to, f) => '+1 → ' + to + ' × ' + f + ' min',
+      removed: (to, f) => '−1 → ' + to + ' × ' + f + ' min', took: (n) => 'blok ponad plan wrócił do planu (zostało ' + n + ')',
+      close: 'Zamknij', empty: 'brak zapisanych zmian',
+    },
+  };
+
+  function openHist(task) {
+    const dlg = $('#histDlg');
+    if (!dlg) return;
+    const L = HIST_L[lang] || HIST_L.en;
+    const f = S.settings.focus;
+    $('#histTitle').textContent = task.title;
+    const bits = [L.planned(task.estimate || 0, f)];
+    if (task.spent) bits.push(L.done(task.spent));
+    if (task.over) bits.push(L.over(task.over));
+    $('#histSummary').textContent = bits.join(' · ');
+    const loc = lang === 'fr' ? 'fr-FR' : lang === 'pl' ? 'pl-PL' : 'en-GB';
+    const fmt = (ts) => new Date(ts).toLocaleString(loc, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const list = (task.hist || []).slice().sort((a, b) => b.ts - a.ts);
+    $('#histList').innerHTML = list.length
+      ? list.map((e) => {
+          let what;
+          if (e.how === 'new') what = L.created(e.to || 1, f);
+          else if (e.how === 'over') what = L.took(e.to || 0);
+          else if ((e.d || 0) > 0) what = L.added(e.to, f);
+          else what = L.removed(e.to, f);
+          const cls = (e.d || 0) > 0 ? 'hist-add' : (e.d || 0) < 0 ? 'hist-sub' : '';
+          return '<li><b class="' + cls + '">' + escapeHtml(what) + '</b><span>' + escapeHtml(fmt(e.ts)) + '</span></li>';
+        }).join('')
+      : '<li><span>' + escapeHtml(L.empty) + '</span></li>';
+    $('#histClose').textContent = L.close;
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+  }
+
   /* the task list handlers work on both lists: the open ones and the Done group */
   function onTaskClick(e) {
     const li = e.target.closest('.task');
@@ -2824,12 +2881,20 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
         if ((task.over || 0) > 0) {
           task.over -= 1;
           task.spent = (task.spent || 0) + 1;
+          logEst(task, 0, 'over');
         } else {
-          task.estimate = Math.min(12, (task.estimate || 0) + 1);
+          const before = task.estimate || 0;
+          task.estimate = Math.min(12, before + 1);
+          if (task.estimate !== before) logEst(task, 1);
         }
       } else {
-        task.estimate = Math.max(1, (task.estimate || 0) - 1);
+        const before = task.estimate || 0;
+        task.estimate = Math.max(1, before - 1);
+        if (task.estimate !== before) logEst(task, -1);
       }
+    } else if (e.target.closest('.task-est-n')) {
+      openHist(task);
+      return;
     } else return;
 
     task.updatedAt = Date.now();
@@ -3265,7 +3330,17 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       const cur = tMap.get(t.id);
       const a = Number(t.updatedAt || t.id || 0);
       const b = cur ? Number(cur.updatedAt || cur.id || 0) : -1;
-      if (!cur || a >= b) tMap.set(t.id, t);
+      if (!cur || a >= b) {
+        // keep the estimate histories of both sides: a change made on another device is not lost
+        if (cur && Array.isArray(cur.hist) && Array.isArray(t.hist)) {
+          const byKey = new Map();
+          [...cur.hist, ...t.hist].forEach((e) => { if (e && typeof e.ts === 'number') byKey.set(e.ts + ':' + (e.d || 0) + ':' + (e.to || 0), e); });
+          t = { ...t, hist: [...byKey.values()].sort((x, y) => x.ts - y.ts).slice(-80) };
+        } else if (cur && Array.isArray(cur.hist) && !Array.isArray(t.hist)) {
+          t = { ...t, hist: cur.hist };
+        }
+        tMap.set(t.id, t);
+      }
     });
     delT.forEach((id) => tMap.delete(id));
 
@@ -3519,7 +3594,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v69';
+  const APP_VERSION = 'v70';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);

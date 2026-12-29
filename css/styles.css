@@ -551,9 +551,22 @@ footer a { color: var(--muted); }
 
 .task-over {
   font-family: var(--mono); font-size: 10px; letter-spacing: .04em; text-transform: uppercase;
-  color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--fluo); border: 1px solid color-mix(in srgb, var(--fluo) 45%, transparent);
   border-radius: 999px; padding: 2px 7px;
 }
+/* the plan figure is a button: it opens the history of the estimate */
+.task-est-n {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0 0 1px; cursor: pointer;
+  border-bottom: 1px dotted color-mix(in srgb, var(--muted) 55%, transparent);
+}
+.task-est-n:hover, .task-est-n:focus-visible { color: var(--ink); border-bottom-color: var(--accent); outline: none; }
+.hist-list { list-style: none; margin: 4px 0 14px; padding: 0; display: flex; flex-direction: column; gap: 7px;
+  font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.hist-list li { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; }
+.hist-list b { font-weight: 400; color: var(--ink); }
+.hist-add { color: var(--accent) !important; }
+.hist-sub { color: var(--fluo) !important; }
+.hist-summary { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin: 0 0 10px; }
 
 /* time by project / by task */
 .time-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
