@@ -212,6 +212,26 @@
     <li>On the same machine, keep only one Cadence window active at a time (the second one is read-only).</li>
   </ul>
 
+  <h2 id="telegram">Telegram Mini App</h2>
+  <ul>
+    <li>Cadence opens inside Telegram as a <strong>Mini App</strong>: same page, no separate
+      build. It expands to the full height and follows Telegram's dark mode the first time.</li>
+    <li>It is <strong>one more device</strong> of the same encrypted vault: enter the sync code and
+      secret phrase once (<em>Join</em>) and it stays in step with the web app and the desktop shell.</li>
+    <li>An optional <strong>tip jar</strong> accepts <strong>Telegram Stars</strong> — a thank-you only:
+      no extra feature, no cube, no trophy. Nothing links a tip to your data.</li>
+  </ul>
+
+  <h2 id="desktop">Desktop app (Tauri)</h2>
+  <ul>
+    <li>A thin desktop shell around the same files, using the system web view — a dozen megabytes,
+      no embedded browser.</li>
+    <li>Built for macOS (Apple silicon and Intel), Windows and Linux by GitHub Actions; the builds
+      are not signed yet (macOS will warn until a Developer ID is added).</li>
+    <li>Its storage starts empty: <em>Join</em> the synced vault or import a JSON backup from the
+      browser app. Sync then keeps every instance in step.</li>
+  </ul>
+
   <h2 id="shortcuts">Keyboard shortcuts</h2>
   <table>
     <tr><th>Key</th><th>Action</th></tr>

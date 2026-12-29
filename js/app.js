@@ -3209,7 +3209,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(() => storageInfo()); } catch {}
   }
 
+  /* the desktop shell (Tauri) serves the files from its own bundle: no service worker */
+  const isTauri = () => !!(window.__TAURI__ || window.__TAURI_INTERNALS__);
+
   function registerServiceWorker() {
+    if (isTauri()) return;
     if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
       .then((reg) => reg.update().catch(() => {}))
@@ -3599,7 +3603,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v71';
+  const APP_VERSION = 'v72';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -3638,7 +3642,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     },
   };
   const isTelegram = () =>
-    /tgWebApp/i.test(location.hash) || /Telegram/i.test(navigator.userAgent)
+    /tgWebApp/i.test(location.hash) || /Telegram/i.test(navigator.userAgent) || /[?&]tg=1/.test(location.search)
     || !!(window.Telegram && window.Telegram.WebApp && (window.Telegram.WebApp.initData || window.Telegram.WebApp.platform));
 
   function loadTgSdk() {
