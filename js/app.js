@@ -5,6 +5,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 (() => {
   'use strict';
 
+  /* the last uncaught error stays in this tab: it makes a broken boot diagnosable */
+  window.addEventListener('error', (e) => {
+    try { sessionStorage.setItem('cadence.lastError', (e.message || 'error') + ' @' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || 0)); } catch {}
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    try { sessionStorage.setItem('cadence.lastError', 'rejection: ' + String((e.reason && (e.reason.stack || e.reason.message)) || e.reason)); } catch {}
+  });
+
   const $ = (s) => document.querySelector(s);
   const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -166,15 +174,22 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   let follower = false;
   let chan = ('BroadcastChannel' in window) ? new BroadcastChannel('cadence-sync') : null;
 
-  function leadership() {
-    return new Promise((resolve) => {
-      if (!('locks' in navigator)) { resolve(true); return; }
-      navigator.locks.request('cadence-leader', { ifAvailable: true }, (lock) => {
-        if (!lock) { resolve(false); return; }
-        resolve(true);
-        return new Promise(() => {});   // hold the lock for the life of the page
+  async function leadership() {
+    if (!('locks' in navigator)) return true;
+    // a reload asks for the lock while the page it replaces is still letting go of it:
+    // without a few retries the new page could find it taken and stay read-only
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      const got = await new Promise((resolve) => {
+        navigator.locks.request('cadence-leader', { ifAvailable: true }, (lock) => {
+          if (!lock) { resolve(false); return; }
+          resolve(true);
+          return new Promise(() => {});   // hold the lock for the life of the page
+        });
       });
-    });
+      if (got) return true;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    return false;
   }
 
   function becomeFollower() {
@@ -197,6 +212,15 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       }
     }, 500);
     syncFollower();
+    // the window that holds the lock may close, crash or be discarded: this one then takes
+    // the lead again by reloading itself, instead of staying read-only for ever
+    window.setInterval(() => {
+      if (!('locks' in navigator)) return;
+      navigator.locks.request('cadence-leader', { ifAvailable: true }, (lock) => {
+        if (lock) location.reload();
+        return undefined;
+      });
+    }, 3000);
   }
 
   async function syncFollower() {
@@ -368,6 +392,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   let panelsDirty = true;
   let animateCubes = false;
   let lastCubeSig = '';
+  let lastPileBox = { w: 0, h: 0 };
   let newProjColor = PALETTE[0].color;
   const DROP_FLIGHT = 1700;   // ms: the cube's trip from the focus bar to the tray
   let lastPilePos = new Map();   // cube id -> last drawn position, so a reshuffle falls instead of jumping
@@ -1065,6 +1090,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       } catch {}
     } else if (status === 'running') {
       status = 'paused';
+      stopLoop();
     }
     persistRuntime();
     requestSync();
@@ -1361,13 +1387,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       focusParts.forEach((q) => { if (q.taskId === task.id) liveMs += q.ms; });
       if (partTaskId === task.id && (status === 'running' || status === 'paused')) liveMs += partMs;
     }
-    const consumed = Math.floor(liveMs / focusMs);
-    const bank = liveMs - consumed * focusMs;
-
-    const spent = (task.spent || 0) + consumed;
-    const left = Math.max(0, (task.estimate || 0) - consumed);
-    const over = (task.over || 0) + Math.max(0, consumed - (task.estimate || 0));
+    // only what is recorded counts as done: the block in progress (or paused) is shown
+    // as “x min in” towards the next pomodoro, never as a finished cube — the tray has no
+    // cube for it yet, and counting it made the strip jump ahead of the cubes
+    const spent = task.spent || 0;
+    const left = task.estimate || 0;
+    const over = task.over || 0;
     const total = spent + left;
+    const bank = Math.min(liveMs, focusMs);
     const part = left > 0 && bank > 0 ? Math.min(1, bank / focusMs) : 0;
 
     // at most 12 pips: the figures in the text already carry the exact counts
@@ -1755,6 +1782,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
     const w = field.clientWidth || 600;
     const h = field.clientHeight || 150;
+    if (!grid) lastPileBox = { w, h };
     // a month or a year holds more cubes than the tray can show: draw the latest ones
     const cap = pileCapacity(w, h);
     let shown = cubes.length > cap ? cubes.slice(cubes.length - cap) : cubes;
@@ -1852,6 +1880,19 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const btn = $('#btnArrange');
     btn.textContent = S.arranged ? 'Scatter' : 'Arrange';
     btn.title = S.arranged ? 'Back to a loose pile' : 'Sort in completion order, GitHub-style rows';
+
+    // the tray is a flex child: its height can still settle after this frame (legend rows,
+    // web fonts, a stretched card). When it does, the heap was simulated for another
+    // height and the cubes end up under the legend — re-check on the next frame
+    window.requestAnimationFrame(() => {
+      const f = $('#cubeField');
+      if (!f || S.arranged || !f.clientHeight) return;
+      if (Math.abs(f.clientHeight - lastPileBox.h) > 1 || Math.abs(f.clientWidth - lastPileBox.w) > 1) {
+        lastCubeSig = '';
+        panelsDirty = true;
+        render();
+      }
+    });
   }
 
   function renderPeriods() {
@@ -2835,6 +2876,25 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     clearTimeout(resizeT);
     resizeT = setTimeout(() => { lastCubeSig = ''; panelsDirty = true; render(); }, 150);
   });
+  /* the tray takes its height from the flex layout (it grows to match the Today card):
+     when that height lands after the first paint, the heap must be simulated again —
+     otherwise the cubes are placed for a taller tray and hide under the legend */
+  if ('ResizeObserver' in window) {
+    const fld = $('#cubeField');
+    if (fld) {
+      const ro = new ResizeObserver(() => {
+        if (S.arranged) return;
+        const w = fld.clientWidth, h = fld.clientHeight;
+        if (!h) return;
+        if (Math.abs(w - lastPileBox.w) > 1 || Math.abs(h - lastPileBox.h) > 1) {
+          lastCubeSig = '';
+          panelsDirty = true;
+          render();
+        }
+      });
+      ro.observe(fld);
+    }
+  }
 
   /* ---------- data: export / import / demo / erase ---------- */
   const pad2 = (n) => String(n).padStart(2, '0');
@@ -3119,6 +3179,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       return;
     }
     if (r.origin && r.origin === S.installId && (status === 'running' || status === 'paused' || status === 'overflow')) return;
+    // a block paused on this device stays paused: a synced "running" one must not start it again
+    if (status === 'paused' && r.status === 'running') return;
 
     stopLoop();
     mode = r.mode;
@@ -3196,6 +3258,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   async function syncNow(manual) {
     const cfg = syncCfg();
+    if (speed > 1) return;   // a fast-forward tab is for watching the animation only
     if (!cfg || syncing || follower) return;
     syncing = true;
     try {
@@ -3297,7 +3360,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v52';
+  const APP_VERSION = 'v56';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3438,6 +3501,12 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
     const verEl = $('#appVer');
     if (verEl) verEl.textContent = APP_VERSION;
+    if (speed > 1) {
+      const note = document.createElement('p');
+      note.className = 'speed-note';
+      note.textContent = '⚡ test speed ×' + speed + ' — reload without ?speed to go back to real time. This tab does not sync.';
+      document.body.insertBefore(note, document.body.firstChild);
+    }
     if (S.profile && S.profile.avatar) {
       avatarImg = new Image();
       avatarImg.src = S.profile.avatar;

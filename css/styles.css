@@ -838,3 +838,7 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
   .drop-ghost { display: none; }
   .mascot.m-grab { animation: none; }
 }
+
+/* a ?speed= test tab advertises itself */
+.speed-note { margin: 0; padding: 9px 16px; text-align: center; font-family: var(--mono); font-size: 12px;
+  background: #ffe9a8; color: #231f19; border-bottom: 1px solid #d9c46a; }
