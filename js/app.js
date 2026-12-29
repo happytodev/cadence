@@ -1333,7 +1333,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
     // Buddy the mascot: focusing (narrow eyes), break (asleep), done (hops 3 times)
     const mascotEl = $('#mascot');
-    if (mascotEl) {
+    if (mascotEl && !mascotEl.classList.contains('m-grab')) {
       const mood = status === 'running' ? (mode === 'focus' ? 'focus' : 'break')
         : status === 'overflow' ? 'done'
           : 'idle';
@@ -1775,7 +1775,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     card.classList.add('is-dropping');
     bar.classList.add('is-merging');
     const svg = $('#mascot');
-    if (svg) { svg.classList.remove('m-grab'); void svg.getBoundingClientRect(); svg.classList.add('m-grab'); }
+    const svgPrev = svg ? svg.getAttribute('class') : '';
+    if (svg) { svg.setAttribute('class', 'mascot m-grab'); void svg.getBoundingClientRect(); }
 
     const spin = (Math.random() * 46 - 23).toFixed(0);
     try {
@@ -1792,14 +1793,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       ghost.remove();
       card.classList.remove('is-dropping');
       bar.classList.remove('is-merging');
-      if (svg) svg.classList.remove('m-grab');
+      if (svg) svg.setAttribute('class', svgPrev || 'mascot m-idle');
       cubeEl.style.opacity = '';
-      try {
-        cubeEl.animate([
-          { transform: 'translateY(-10px) scale(1.3) rotate(-14deg)', opacity: 0.4 },
-          { transform: 'translateY(0) scale(1) rotate(0deg)', opacity: 1 },
-        ], { duration: 480, easing: 'cubic-bezier(.2,.85,.25,1)' });
-      } catch {}
+      // the cube has landed: NOW the heap re-simulates and the neighbours fall into place
+      window.setTimeout(() => {
+        lastCubeSig = '';
+        panelsDirty = true;
+        render();
+      }, 40);
     }, DROP_FLIGHT);
   }
 
@@ -1820,12 +1821,22 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
     let pile = null;
     const prevPile = lastPilePos;
+    const inFlight = !!pendingDrop && !grid;
 
     if (!grid) {
       // the simulation keeps the newest cubes it can fit; the rest stay out of the tray
       const items = simulatePile(shown, w, h);
       shown = shown.slice(shown.length - items.length);
       pile = items;
+      if (inFlight && prevPile && prevPile.size) {
+        // a cube is on its way down: the heap must not move before it lands. Existing cubes
+        // stay exactly where they were, the newcomer waits unnoticed at its resting place,
+        // and the pass after the landing re-simulates to let the heap settle for real
+        pile = items.map((it, i) => {
+          const q = prevPile.get(shown[i].id);
+          return q ? { x: q.x, y: q.y, r: q.r || 0 } : it;
+        });
+      }
       lastPilePos = new Map(shown.map((c, i) => [c.id, { x: pile[i].x, y: pile[i].y, r: pile[i].r }]));
     } else {
       lastPilePos = new Map();
@@ -1834,6 +1845,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     field.innerHTML = shown.map((c, i) => {
       let style = `--c:${c.color}`;
       if (!grid) style += `;--x:${pile[i].x.toFixed(1)}px;--y:${pile[i].y.toFixed(1)}px;--r:${pile[i].r.toFixed(1)}deg`;
+      if (inFlight && prevPile && !prevPile.has(c.id)) style += ';opacity:0';
       return `<span class="cube${c.pale ? ' is-pale' : ''}" data-id="${c.id}" data-tip="${escapeHtml(c.tip)}" style="${style}"></span>`;
     }).join('');
 
@@ -1857,6 +1869,26 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           ],
           { duration: 520, delay: landing + i * 14, easing: 'cubic-bezier(.3,.05,.6,1)' }
         );
+      });
+    }
+
+    // after a landing the heap is re-simulated: the cubes that fell get their slide above,
+    // and a cube that was not there before (an overflow one) drops in with a little pop
+    if (!grid && !pendingDrop && !reducedMotion() && prevPile && prevPile.size) {
+      const elsPop = Array.from(field.children);
+      shown.forEach((c, i) => {
+        if (prevPile.has(c.id)) return;
+        const el = elsPop[i];
+        if (!el) return;
+        try {
+          el.animate(
+            [
+              { transform: 'translateY(-8px) scale(1.22)', opacity: 0.3 },
+              { transform: 'none', opacity: 1 },
+            ],
+            { duration: 300, easing: 'cubic-bezier(.2,.85,.25,1)' }
+          );
+        } catch {}
       });
     }
 
@@ -2940,9 +2972,16 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (!cube) { tipEl.hidden = true; return; }
     tipEl.textContent = cube.dataset.tip || '';
     tipEl.hidden = false;
-    const x = Math.min(window.innerWidth - 90, Math.max(90, e.clientX));
-    tipEl.style.left = x + 'px';
-    tipEl.style.top = (e.clientY - 6) + 'px';
+    // the tip wraps (max-width in CSS) and is clamped on both axes: it must stay inside the
+    // window, which can be as narrow as the user makes the app
+    const M = 10;
+    const r = tipEl.getBoundingClientRect();
+    let x = e.clientX - r.width / 2;
+    let y = e.clientY - 10 - r.height;
+    x = Math.max(M, Math.min(window.innerWidth - M - r.width, x));
+    if (y < M) y = Math.min(window.innerHeight - M - r.height, e.clientY + 18);
+    tipEl.style.left = Math.round(x) + 'px';
+    tipEl.style.top = Math.round(y) + 'px';
   });
   $('#cubeField').addEventListener('pointerleave', () => { tipEl.hidden = true; });
 
@@ -3467,7 +3506,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v67';
+  const APP_VERSION = 'v68';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);

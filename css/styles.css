@@ -388,8 +388,9 @@ details[open] > summary.head-summary .chev { transform: rotate(90deg); }
   position: fixed; z-index: 60; pointer-events: none;
   background: var(--ink); color: var(--bg);
   font-family: var(--mono); font-size: 11px; line-height: 1.5;
-  padding: 3px 7px; border-radius: 6px; white-space: nowrap;
-  transform: translate(-50%, calc(-100% - 8px));
+  padding: 5px 8px; border-radius: 6px;
+  width: max-content; max-width: min(78vw, 360px);
+  white-space: normal; overflow-wrap: anywhere;
 }
 .cube-tip[hidden] { display: none; }
 .cube-legend {
