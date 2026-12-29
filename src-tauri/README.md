@@ -24,8 +24,8 @@ WebView2 runtime (present on Windows 11, installable on 10).
 
 ## Continuous builds
 
-`.github/workflows/desktop.yml` builds four bundles in the matrix — macOS arm64, macOS
-x64, Windows x64 and Linux x64 — and uploads them as workflow artifacts. Tag a commit
+`.github/workflows/desktop.yml` builds three bundles in the matrix — macOS universal
+(Apple silicon + Intel), Windows x64 and Linux x64 — and uploads them as workflow artifacts. Tag a commit
 `desktop-v0.1.0` to build from a tag. Nothing is published to a release yet.
 
 ## Signing (not done yet)

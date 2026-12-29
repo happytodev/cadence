@@ -85,7 +85,7 @@ the jar; `CADENCE_TG_HOOK_SECRET` is the secret Telegram sends back in the
 `src-tauri/` holds a thin Rust shell around the same static app — no second code base,
 system web view, a dozen megabytes. `bash scripts/desktop-dist.sh` copies the app into
 `src-tauri/dist`; then `npx --yes @tauri-apps/cli@^2 build` produces the bundles.
-GitHub Actions builds macOS (arm64 + x64), Windows and Linux on every push and on
+GitHub Actions builds macOS (universal: Apple silicon + Intel), Windows and Linux on every push and on
 `desktop-v*` tags. See [`src-tauri/README.md`](src-tauri/README.md) for signing notes
 (not done yet), how data and sync work from the desktop origin, and the next steps
 (tray, notifications, global shortcut).
