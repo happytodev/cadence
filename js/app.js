@@ -1496,6 +1496,20 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }).join('');
     const won = TROPHIES.filter((t) => filledOf(t) >= trophyCells(t)).length;
     $('#trophySummary').textContent = `${total} cubes stacked · ${balance()} to spend · ${won} of ${TROPHIES.length} trophies`;
+
+    // closed, the section shows the drawing being collected (and a way to pick one)
+    const quest = TROPHIES.find((t) => t.id === S.quest) || null;
+    const line = $('#questLine');
+    if (line) {
+      line.textContent = quest
+        ? `collecting ${quest.name} · ${filledOf(quest)}/${trophyCells(quest)} cubes`
+        : (won ? 'nothing pinned — open to choose another drawing' : 'nothing pinned — open to pick a drawing');
+    }
+    const card = $('#questCard');
+    if (card) {
+      const usable = quest && filledOf(quest) < trophyCells(quest);
+      card.innerHTML = usable ? trophyCard(quest) : '';
+    }
   }
 
   /* ---------- time by project / by task, over a day, a week or a month ---------- */
@@ -2135,7 +2149,10 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     $('#storyDl').href = drawScorecard('story');
   }
 
-  $('#shareBtn').addEventListener('click', () => {
+  $('#shareBtn').addEventListener('click', (e) => {
+    // the button lives inside the <summary>: do not fold the Hall of fame when sharing
+    e.preventDefault();
+    e.stopPropagation();
     S.profile = S.profile || {};
     if ($('#shareName')) $('#shareName').value = S.profile.name || '';
     if ($('#shareRank')) $('#shareRank').hidden = !S.settings.shareCounts;
@@ -2506,6 +2523,12 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   if ($('#setLang')) {
     $('#setLang').addEventListener('change', (e) => {
       S.settings.lang = e.target.value;
+      try {
+        sessionStorage.setItem('cadence.afterLang', JSON.stringify({
+          y: window.scrollY,
+          settings: !!($('#settingsDetails') && $('#settingsDetails').open),
+        }));
+      } catch {}
       save();
       flushSave();
       location.reload();
@@ -2957,7 +2980,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v37';
+  const APP_VERSION = 'v38';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3061,6 +3084,16 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     updateWelcome();
     storageInfo();
     if (S.sessions.length) requestPersist();
+    try {
+      const after = sessionStorage.getItem('cadence.afterLang');
+      if (after) {
+        sessionStorage.removeItem('cadence.afterLang');
+        const info = JSON.parse(after);
+        if (info.settings && $('#settingsDetails')) $('#settingsDetails').open = true;
+        window.setTimeout(() => window.scrollTo(0, Number(info.y) || 0), 30);
+      }
+    } catch {}
+
     const langSel = $('#setLang');
     if (langSel) {
       langSel.innerHTML = LANGS.map((l) => `<option value="${l.code}">${l.name}</option>`).join('');

@@ -141,18 +141,20 @@
     <div class="cube-legend" id="cubeLegend"></div>
   </section>
 
-  <section class="card trophies" aria-label="Hall of fame" data-gamif>
-    <div class="trophies-head">
-      <div>
-        <h2>Hall of fame</h2>
+  <details class="card trophies" id="trophiesDetails" aria-label="Hall of fame" data-gamif>
+    <summary class="trophies-head">
+      <div class="trophies-title">
+        <h2>Hall of fame <span class="chev" aria-hidden="true">›</span></h2>
         <span class="eyebrow" id="trophySummary">0 cubes stacked</span>
+        <span class="quest-line" id="questLine"></span>
       </div>
+      <div id="questCard" class="quest-card"></div>
       <button id="shareBtn" class="btn small" type="button" title="Generate a scorecard image">Share scorecard</button>
-    </div>
+    </summary>
     <div class="theme-filter" id="themeFilter" role="tablist" aria-label="Collections"></div>
     <div id="trophyGrid"></div>
     <p class="trophy-note">One finished pomodoro = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
-  </section>
+  </details>
 
   <section class="card stats" aria-label="Today">
       <h2>Today</h2>

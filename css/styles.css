@@ -710,3 +710,22 @@ body.is-follower .tasks button, body.is-follower .tasks select, body.is-follower
 .now-count .pips { flex-wrap: wrap; justify-content: flex-end; }
 .now-strip .chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 640px) { .now-side { justify-content: flex-start; } .now-count { justify-content: flex-start; } .now-count .pips { justify-content: flex-start; } }
+
+/* Hall of fame folds like the settings: closed, it shows the drawing being collected */
+details.trophies > summary { cursor: pointer; list-style: none; align-items: center; gap: 14px; }
+details.trophies > summary::-webkit-details-marker { display: none; }
+details.trophies > summary .chev {
+  display: inline-block; margin-left: 4px; font-family: var(--mono); font-size: .7em; color: var(--muted);
+  transition: transform .15s ease;
+}
+details.trophies[open] > summary .chev { transform: rotate(90deg); }
+.trophies-title { min-width: 0; }
+.quest-line { display: block; margin-top: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.quest-line:empty { display: none; }
+.quest-card { pointer-events: none; flex: 0 0 auto; width: 150px; max-height: 110px; overflow: hidden; transform: scale(.68); transform-origin: center; }
+.quest-card:empty { display: none; }
+.quest-card .trophy-card { margin: 0; box-shadow: none; }
+@media (max-width: 640px) { .quest-card { display: none; } }
+/* the Docs link in the header behaves like the buttons, in both themes */
+.top-actions a.btn { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); }
+.top-actions a.btn:hover { border-color: var(--muted); }
