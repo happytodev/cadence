@@ -2953,12 +2953,30 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     return s.replace(/(.{4})(?=.)/g, '$1-');
   }
 
-  async function connectSync(code, pass) {
+  async function connectSync(code, pass, creating) {
     const norm = normCode(code);
     if (norm.length !== 12) { setSyncStatus('A sync code has 12 characters.'); return; }
     if (!pass || pass.length < 8) { setSyncStatus('Use a secret phrase of at least 8 characters.'); return; }
     setSyncStatus('Deriving the key…');
     const raw = await syncDerive(pass, norm);
+
+    // joining: the vault must already exist and the phrase must open it. A mistyped code
+    // used to create a second, empty vault and report a happy “Synced · 0 sessions”.
+    if (!creating) {
+      const got = await syncCall({ code: norm, op: 'get' });
+      if (got.status !== 200 || !got.json) { setSyncStatus('Server unreachable — try again in a moment.'); return; }
+      if (!got.json.exists) {
+        setSyncStatus('No vault with that code — check the 12 characters (dashes and letters) or press “Create code” on the device that has your data.');
+        return;
+      }
+      try {
+        await syncDecrypt(await syncImportKey(raw), got.json.blob);
+      } catch {
+        setSyncStatus('Wrong secret phrase for this code.');
+        return;
+      }
+    }
+
     setSyncCfg({ code: norm, raw, version: 0, lastSync: 0 });
     refreshSyncUi();
     await syncNow(true);
@@ -2968,9 +2986,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     $('#syncCreate').addEventListener('click', () => {
       const code = randomSyncCode();
       if ($('#syncCode')) $('#syncCode').value = code;
-      connectSync(code, ($('#syncPass') || {}).value || '');
+      connectSync(code, ($('#syncPass') || {}).value || '', true);
     });
-    $('#syncJoin').addEventListener('click', () => connectSync(($('#syncCode') || {}).value, ($('#syncPass') || {}).value));
+    $('#syncJoin').addEventListener('click', () => connectSync(($('#syncCode') || {}).value, ($('#syncPass') || {}).value, false));
     $('#syncNow').addEventListener('click', () => syncNow(true));
     $('#syncOff').addEventListener('click', () => {
       setSyncCfg(null);
@@ -2980,7 +2998,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v38';
+  const APP_VERSION = 'v39';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
