@@ -2218,10 +2218,10 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     ctx.fillStyle = SC.panel; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
     rrPath(ctx, 26, 26, W - 52, H - 52, 22); ctx.fill(); ctx.stroke();
 
-    /* ---- top left: brand, tagline, Cuby ---- */
-    textAt(ctx, 'cadence', 56, 116, `400 82px ${SERIF_F}`, SC.ink);
-    textAt(ctx, 'one task at a time', 58, 152, `italic 25px ${SERIF_F}`, d.accent);
-    drawBuddy(ctx, 398, 30, 104);
+    /* ---- top left: Cuby, then the brand and its tagline ---- */
+    drawBuddy(ctx, 54, 34, 96);
+    textAt(ctx, 'cadence', 168, 112, `400 78px ${SERIF_F}`, SC.ink);
+    textAt(ctx, 'one task at a time', 170, 146, `italic 24px ${SERIF_F}`, d.accent);
 
     /* ---- top centre: the QR of the published card ---- */
     const QR = 150, qx = Math.round(W / 2 - QR / 2), qy = 40;
@@ -2232,11 +2232,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       rrPath(ctx, qx, qy, QR, QR, 12); ctx.stroke();
       textAt(ctx, '#Cadencers', W / 2, qy + QR / 2 + 6, `400 18px ${MONO_F}`, SC.muted, 'center');
     }
-    textAt(ctx, 'scan to open Cadence', W / 2, qy + QR + 26, `400 11px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, 'scan to open this card', W / 2, qy + QR + 16, `400 11px ${MONO_F}`, SC.muted, 'center');
 
     /* ---- left column: the number, the figures, the footer ---- */
-    textAt(ctx, String(d.cubes), 62, 330, `700 190px ${SERIF_F}`, d.accent);
-    textAt(ctx, 'POMODOROS STACKED', 72, 366, `400 16px ${MONO_F}`, SC.muted);
+    textAt(ctx, String(d.cubes), 62, 318, `700 176px ${SERIF_F}`, d.accent);
+    textAt(ctx, 'CUBES STACKED', 72, 372, `400 16px ${MONO_F}`, SC.muted);
     ctx.font = `400 31px ${SERIF_F}`;
     const head = d.hours + ' h';
     const rest1 = ' of focus · ';
@@ -2308,11 +2308,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     ctx.font = `400 104px ${SERIF_F}`;
     const bw = ctx.measureText('cadence').width;
     const brandX = Math.round(cx - (bw + 96) / 2);
+    drawBuddy(ctx, brandX - 104, 120, 92);
     textAt(ctx, 'cadence', brandX, 226, `400 104px ${SERIF_F}`, SC.ink);
-    drawBuddy(ctx, brandX + bw + 10, 118, 96);
     textAt(ctx, 'one task at a time', cx, 280, `italic 36px ${SERIF_F}`, d.accent, 'center');
-    textAt(ctx, String(d.cubes), cx, 648, `700 360px ${SERIF_F}`, d.accent, 'center');
-    textAt(ctx, 'POMODOROS STACKED', cx, 700, `400 26px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, String(d.cubes), cx, 616, `700 330px ${SERIF_F}`, d.accent, 'center');
+    textAt(ctx, 'CUBES STACKED', cx, 700, `400 26px ${MONO_F}`, SC.muted, 'center');
 
     ctx.font = `400 44px ${SERIF_F}`;
     const segs = [[d.hours + ' h', d.accent], [' of focus · ', SC.ink], [d.best + '-day', d.accent], [' best streak', SC.ink]];
@@ -3458,7 +3458,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v62';
+  const APP_VERSION = 'v63';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
