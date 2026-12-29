@@ -292,6 +292,19 @@
     </section>
 </main>
 
+<dialog id="tipDlg" class="sheet" aria-labelledby="tipTitle">
+  <h2 id="tipTitle">Support Cadence</h2>
+  <p>Cadence is free, open source and has no ads. If it helps you focus, you can leave a tip with Telegram Stars — no advantage, no extra feature, just thanks for the cubes.</p>
+  <p class="tip-count" id="tipCount" hidden></p>
+  <div class="tip-row" id="tipAmounts" role="group" aria-label="Amount in Stars">
+    <button class="btn" type="button" data-stars="50">50 ★</button>
+    <button class="btn" type="button" data-stars="150">150 ★</button>
+    <button class="btn ghost" type="button" data-stars="500">500 ★</button>
+  </div>
+  <p class="tip-note" id="tipNote" role="status"></p>
+  <form method="dialog"><button class="btn small" type="submit">Close</button></form>
+</dialog>
+
 <dialog id="histDlg" class="sheet" aria-labelledby="histTitle">
   <h2 id="histTitle">Plan</h2>
   <p id="histSummary" class="hist-summary"></p>
@@ -361,6 +374,7 @@
   <button class="linky" id="footerAbout" type="button">About</button> ·
   <a href="docs.html">Docs</a> ·
   <a href="https://github.com/happytodev/cadence" target="_blank" rel="noopener">Source</a> ·
+  <button class="linky" id="btnTip" type="button" hidden>Support Cadence</button> ·
   offline PWA · local-first · no account · no tracking · MIT licence · <span id="appVer"></span>
 </footer>
 

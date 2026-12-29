@@ -876,3 +876,10 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* a ?speed= test tab advertises itself */
 .speed-note { margin: 0; padding: 9px 16px; text-align: center; font-family: var(--mono); font-size: 12px;
   background: #ffe9a8; color: #231f19; border-bottom: 1px solid #d9c46a; }
+
+/* ---------- the tip jar (Telegram Stars) ---------- */
+.tip-row { display: flex; gap: 8px; margin: 14px 0 6px; flex-wrap: wrap; }
+.tip-count { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin: 6px 0 0; }
+.tip-note { min-height: 20px; margin: 8px 0 12px; font-size: 13px; color: var(--accent); }
+.tip-note.is-error { color: var(--fluo); }
+#btnTip { padding: 0; }

@@ -2637,6 +2637,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   /* about + welcome band */
   $('#aboutBtn').addEventListener('click', () => $('#aboutDlg').showModal());
+  if ($('#btnTip')) $('#btnTip').addEventListener('click', openTip);
+  if ($('#tipAmounts')) $('#tipAmounts').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-stars]');
+    if (b) payTip(b.dataset.stars);
+  });
   $('#footerAbout').addEventListener('click', () => $('#aboutDlg').showModal());
   $('#welcomeOk').addEventListener('click', () => { S.ui.welcome = true; save(); updateWelcome(); });
   function updateWelcome() {
@@ -3594,8 +3599,156 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v70';
+  const APP_VERSION = 'v71';
   const STATS_BASE = 'https://cadence.happyto.dev';
+
+  /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
+     Cadence runs as a Telegram Mini App with no code change: Telegram opens this same
+     page in its WebView and injects its SDK. The tip jar is optional and never gives an
+     advantage — it only says thanks; the bot's webhook records the stars anonymously. */
+  let tgApp = null;
+  let tipInfo = null;
+  const TIP_L = {
+    en: {
+      supporters: (n, s) => n + ' supporter' + (n === 1 ? '' : 's') + ' · ' + s + ' ★ so far',
+      thanks: 'Thank you — that keeps the cubes coming.',
+      cancelled: 'Nothing was paid. Maybe next time!',
+      failed: 'The payment did not go through. Nothing was charged.',
+      pending: 'Payment pending — Telegram will confirm it in a moment.',
+      error: 'The tip jar is closed right now. Try again later.',
+      supported: '♥ Supporter',
+    },
+    fr: {
+      supporters: (n, s) => n + ' soutien' + (n === 1 ? '' : 's') + ' · ' + s + ' ★ à ce jour',
+      thanks: 'Merci — ça fait tourner les cubes.',
+      cancelled: 'Rien n’a été payé. Ce sera pour une prochaine fois !',
+      failed: 'Le paiement n’est pas passé. Rien n’a été débité.',
+      pending: 'Paiement en cours — Telegram va confirmer dans un instant.',
+      error: 'La boîte à pourboire est fermée pour le moment. Réessaie plus tard.',
+      supported: '♥ Soutien',
+    },
+    pl: {
+      supporters: (n, s) => n + ' wspierając' + (n === 1 ? 'y' : 'ych') + ' · ' + s + ' ★ do tej pory',
+      thanks: 'Dziękujemy — to sprawia, że kostki dalej rosną.',
+      cancelled: 'Nic nie zapłacono. Może następnym razem!',
+      failed: 'Płatność nie przeszła. Nic nie zostało pobrane.',
+      pending: 'Płatność w toku — Telegram potwierdzi za chwilę.',
+      error: 'Skarbonka jest teraz zamknięta. Spróbuj później.',
+      supported: '♥ Wspierający',
+    },
+  };
+  const isTelegram = () =>
+    /tgWebApp/i.test(location.hash) || /Telegram/i.test(navigator.userAgent)
+    || !!(window.Telegram && window.Telegram.WebApp && (window.Telegram.WebApp.initData || window.Telegram.WebApp.platform));
+
+  function loadTgSdk() {
+    return new Promise((resolve) => {
+      if (window.Telegram && window.Telegram.WebApp) return resolve(window.Telegram.WebApp);
+      const s = document.createElement('script');
+      s.src = 'https://telegram.org/js/telegram-web-app.js';
+      s.onload = () => resolve((window.Telegram && window.Telegram.WebApp) || null);
+      s.onerror = () => resolve(null);
+      document.head.appendChild(s);
+    });
+  }
+
+  async function initTelegram() {
+    if (!isTelegram()) return;
+    const tg = await loadTgSdk();
+    if (!tg) return;
+    tgApp = tg;
+    try { tg.ready(); if (tg.expand) tg.expand(); } catch {}
+    try {
+      // follow Telegram's dark mode the first time; afterwards the app's own setting wins
+      if (!localStorage.getItem('cadence.tgInit')) {
+        localStorage.setItem('cadence.tgInit', '1');
+        if (tg.colorScheme === 'dark' && S.ui.theme !== 'dark') { S.ui.theme = 'dark'; applyTheme(); save(); }
+      }
+      if (tg.setHeaderColor) tg.setHeaderColor(S.ui.theme === 'dark' ? '#15120e' : '#f5f1e8');
+    } catch {}
+  }
+
+  function renderTipBtn() {
+    const btn = $('#btnTip');
+    if (!btn) return;
+    const L = TIP_L[lang] || TIP_L.en;
+    let sup = null;
+    try { sup = JSON.parse(localStorage.getItem('cadence.supporter') || 'null'); } catch {}
+    if (sup) btn.textContent = L.supported;
+    if (tipInfo && tipInfo.enabled) btn.hidden = false;
+  }
+
+  async function loadTipInfo() {
+    try {
+      const r = await fetch(STATS_BASE + '/v1/tips.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      tipInfo = await r.json();
+    } catch { return; }
+    renderTipBtn();
+    const L = TIP_L[lang] || TIP_L.en;
+    const cnt = $('#tipCount');
+    if (cnt) {
+      if (tipInfo && tipInfo.supporters > 0) { cnt.hidden = false; cnt.textContent = L.supporters(tipInfo.supporters, tipInfo.stars); }
+      else cnt.hidden = true;
+    }
+    const row = $('#tipAmounts');
+    if (row && tipInfo && Array.isArray(tipInfo.amounts) && tipInfo.amounts.length) {
+      row.innerHTML = tipInfo.amounts
+        .map((n, i) => '<button class="btn' + (i === tipInfo.amounts.length - 1 ? ' ghost' : '') + '" type="button" data-stars="' + Number(n) + '">' + Number(n) + ' ★</button>')
+        .join('');
+    }
+  }
+
+  function tipNote(msg, error) {
+    const note = $('#tipNote');
+    if (!note) return;
+    note.textContent = msg || '';
+    note.classList.toggle('is-error', !!error);
+  }
+
+  function openTip() {
+    const dlg = $('#tipDlg');
+    if (!dlg) return;
+    tipNote('');
+    if (dlg.showModal) dlg.showModal();
+    if (!tipInfo) loadTipInfo();
+  }
+
+  async function payTip(stars) {
+    const L = TIP_L[lang] || TIP_L.en;
+    const buttons = Array.from(document.querySelectorAll('#tipAmounts .btn'));
+    buttons.forEach((b) => { b.disabled = true; });
+    tipNote('');
+    try {
+      const r = await fetch(STATS_BASE + '/v1/tip.json', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stars: Number(stars) }),
+      });
+      const d = await r.json().catch(() => null);
+      if (!r.ok || !d || !d.url) { tipNote(L.error, true); return; }
+      if (tgApp && tgApp.openInvoice) {
+        tgApp.openInvoice(d.url, (status) => {
+          if (status === 'paid') {
+            try { localStorage.setItem('cadence.supporter', JSON.stringify({ at: Date.now(), stars: Number(stars) })); } catch {}
+            renderTipBtn();
+            tipNote(L.thanks);
+            loadTipInfo();
+          } else if (status === 'cancelled') tipNote(L.cancelled);
+          else if (status === 'pending') tipNote(L.pending);
+          else tipNote(L.failed, true);
+        });
+      } else {
+        // outside Telegram the invoice link opens the Telegram client: it confirms there
+        window.open(d.url, '_blank', 'noopener');
+        tipNote(L.pending);
+      }
+    } catch {
+      tipNote(L.error, true);
+    } finally {
+      buttons.forEach((b) => { b.disabled = false; });
+    }
+  }
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
     try {
@@ -3695,6 +3848,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     document.documentElement.lang = lang;
     if ($('#setLang')) $('#setLang').value = lang;
     if (lang !== 'en') translateDom(lang);
+    initTelegram();
+    loadTipInfo();
     remainingMs = durationMs(mode);
     if (!(await leadership())) { becomeFollower(); return; }
     // the runtime also has a synchronous copy on this device: pressing Pause (or Start)
