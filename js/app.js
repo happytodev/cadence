@@ -3206,7 +3206,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v47';
+  const APP_VERSION = 'v48';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3727,6 +3727,31 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     });
   }
 
+  /* the bubble hangs above Cuby; if there is no room above it flips below him */
+  function placeCuby() {
+    const pnl = $('#cubyPanel');
+    const btn = $('#cubyBtn');
+    if (!pnl || pnl.hidden || !btn) return;
+    const ans = $('#cubyAnswer');
+    pnl.classList.remove('is-below');
+    if (ans) ans.style.maxHeight = '';
+    const br = btn.getBoundingClientRect();
+    let r = pnl.getBoundingClientRect();
+    if (r.top < 8) {
+      // not enough room above: flip under Cuby when that fits better
+      const roomBelow = window.innerHeight - (br.bottom + 18) - 8;
+      const roomAbove = br.top - 18 - 8;
+      // stay above (tail down, over the clock) unless there is really no room there;
+      // the answer area shrinks to fit, the bubble itself never covers the Start button
+      if (roomAbove < 190 && roomBelow > roomAbove) pnl.classList.add('is-below');
+    }
+    r = pnl.getBoundingClientRect();
+    if (!ans) return;
+    const room = pnl.classList.contains('is-below') ? window.innerHeight - r.top - 12 : br.top - 18 - 8;
+    const chrome = r.height - ans.offsetHeight;
+    ans.style.maxHeight = Math.max(84, Math.round(room - chrome)) + 'px';
+  }
+
   function cubySubmit(text) {
     const out = $('#cubyAnswer');
     if (!out) return;
@@ -3737,6 +3762,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     } catch (err) {
       out.innerHTML = '<p>' + escapeHtml(String(err && err.message ? err.message : err)) + '</p>';
     }
+    placeCuby();
   }
 
   function cubyShow(open) {
@@ -3745,8 +3771,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     pnl.hidden = open === undefined ? !pnl.hidden : !open;
     if (!pnl.hidden) {
       cubySetChips(CW[cubyLang()].chips);
+      placeCuby();
       const inp = $('#cubyAsk');
-      if (inp) inp.focus();
+      if (inp) inp.focus({ preventScroll: true });
     }
   }
 
@@ -3759,6 +3786,17 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (v) cubySubmit(v);
   });
   if ($('#cubyBubble')) $('#cubyBubble').addEventListener('click', (e) => { e.currentTarget.hidden = true; });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const pnl = $('#cubyPanel');
+    if (pnl && !pnl.hidden) { cubyShow(false); const btn = $('#cubyBtn'); if (btn) btn.focus(); }
+  });
+  document.addEventListener('pointerdown', (e) => {
+    const pnl = $('#cubyPanel');
+    if (!pnl || pnl.hidden) return;
+    if (e.target.closest('#cubyPanel') || e.target.closest('#cubyBtn')) return;
+    cubyShow(false);
+  });
   if ($('#setWater')) $('#setWater').checked = S.settings.water !== false;
 
   function bootFailed(err) {
