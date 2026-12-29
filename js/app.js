@@ -833,19 +833,23 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- runtime persistence: a reload or a closed window keeps the count ---------- */
+  if (!S.installId) S.installId = 'i' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
   function persistRuntime() {
     // the task slices of a focus travel with the runtime: a reload mid-block keeps
     // every task's share (and the colour of the cubes already being filled)
     const slices = { parts: focusParts.slice(), partMs, partTaskId };
+    const stamp = { origin: S.installId, updatedAt: Date.now() };
     if (status === 'running' && mode) {
-      S.runtime = { mode, status, endsAt: Date.now() + remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId, ...slices };
+      S.runtime = { mode, status, endsAt: Date.now() + remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId, ...slices, ...stamp };
     } else if (status === 'paused') {
-      S.runtime = { mode, status, remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId, ...slices };
+      S.runtime = { mode, status, remainingMs, elapsedMs, cycle: S.cycle || 0, overflowSessionId, ...slices, ...stamp };
     } else if (status === 'overflow') {
-      S.runtime = { mode, status, overflowMs, elapsedMs, overflowSessionId, cycle: S.cycle || 0, ...slices };
+      S.runtime = { mode, status, overflowMs, elapsedMs, overflowSessionId, cycle: S.cycle || 0, ...slices, ...stamp };
     } else {
       S.runtime = null;
     }
+    S.runtimeAt = stamp.updatedAt;
     save();
   }
 
@@ -954,6 +958,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   function onFocusZero() {
+    if (mirrored) { endMirrored(); return; }
     beep();
     // remember the slices of the block that just ended so the column keeps its colours
     lastBlockSlices = focusParts.slice();
@@ -980,6 +985,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   function onBreakZero() {
+    if (mirrored) { endMirrored(); return; }
     beep();
     if (mode === 'long') { S.cycle = 0; save(); }
     notify(mode === 'long' ? 'Long break over' : 'Break over', 'Back to work when you are ready.');
@@ -1007,6 +1013,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     partMs = 0;
     partTaskId = S.activeTaskId || null;
     persistRuntime();
+    requestSync();
     render();
   }
 
@@ -1014,6 +1021,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (status === 'overflow') { leaveOverflow(); return; }
     if (status === 'idle' || status === 'paused') {
       if (status === 'idle') { focusParts = []; partMs = 0; partTaskId = S.activeTaskId || null; }
+      if (mirrored) mirrored = false;
       status = 'running';
       startLoop();
       try {
@@ -1023,6 +1031,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       status = 'paused';
     }
     persistRuntime();
+    requestSync();
     render();
   }
 
@@ -2815,6 +2824,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       quest: S.quest || null,
       profile: S.profile || null,
       deleted: S.deleted || { tasks: [], projects: [] },
+      runtime: S.runtime || null,
+      runtimeAt: S.runtimeAt || 0,
     };
   }
 
@@ -2860,6 +2871,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       quest: local.quest || remote.quest || null,
       profile: (local.profile && (local.profile.name || local.profile.avatar || local.profile.rank)) ? local.profile : (remote.profile || local.profile || null),
       deleted: { tasks: [...delT], projects: [...delP] },
+      // the block in progress travels too: the most recently touched runtime wins
+      runtime: (Number(local.runtimeAt || 0) >= Number(remote.runtimeAt || 0) ? local.runtime : remote.runtime) || null,
+      runtimeAt: Math.max(Number(local.runtimeAt || 0), Number(remote.runtimeAt || 0)),
     };
   }
 
@@ -2874,9 +2888,88 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (!S.activeTaskId || !S.tasks.some((t) => t.id === S.activeTaskId)) {
       S.activeTaskId = (S.tasks.find((t) => !t.done) || {}).id || null;
     }
+    if (m.runtimeAt && Number(m.runtimeAt) > Number(S.runtimeAt || 0)) {
+      S.runtime = m.runtime || null;
+      S.runtimeAt = Number(m.runtimeAt);
+      applySyncedRuntime();
+    }
     panelsDirty = true;
     render();
     save();
+  }
+
+  /* a block started on another device is mirrored here: the countdown runs, the screen
+     follows, but this device never records the session (the one that started it does) */
+  let mirrored = false;
+
+  function applySyncedRuntime() {
+    const r = S.runtime;
+    if (!r || !['focus', 'short', 'long'].includes(r.mode)) {
+      if (mirrored || status !== 'idle') {
+        stopLoop();
+        status = 'idle';
+        remainingMs = durationMs(mode);
+        mirrored = false;
+        renderTimer();
+      }
+      return;
+    }
+    if (r.origin && r.origin === S.installId && (status === 'running' || status === 'paused' || status === 'overflow')) return;
+
+    stopLoop();
+    mode = r.mode;
+    elapsedMs = r.elapsedMs || 0;
+    focusParts = Array.isArray(r.parts) ? r.parts.slice() : [];
+    partMs = r.partMs || 0;
+    partTaskId = r.partTaskId !== undefined ? r.partTaskId : (S.activeTaskId || null);
+    mirrored = true;
+
+    if (r.status === 'running' && typeof r.endsAt === 'number') {
+      const left = r.endsAt - Date.now();
+      if (left > 0) {
+        remainingMs = left;
+        status = 'running';
+        startLoop();
+      } else {
+        status = 'idle';
+        remainingMs = durationMs(mode);
+        mirrored = false;
+        window.setTimeout(() => syncNow(), 1500);
+      }
+    } else if (r.status === 'paused') {
+      status = 'paused';
+      remainingMs = typeof r.remainingMs === 'number' ? r.remainingMs : durationMs(mode);
+      mirrored = true;
+    } else if (r.status === 'overflow') {
+      status = 'overflow';
+      overflowMs = r.overflowMs || 0;
+      overflowSessionId = r.overflowSessionId || null;
+      startLoop();
+    } else {
+      status = 'idle';
+      remainingMs = durationMs(mode);
+      mirrored = false;
+    }
+    panelsDirty = true;
+    render();
+  }
+
+  /* the mirrored block reached zero: do not record anything, just pull the owner's state */
+  function endMirrored() {
+    stopLoop();
+    status = 'idle';
+    remainingMs = durationMs(mode);
+    overflowMs = 0;
+    mirrored = false;
+    render();
+    window.setTimeout(() => syncNow(), 2000);
+  }
+
+  let syncSoon = null;
+  function requestSync(delay = 2500) {
+    if (follower || !syncCfg()) return;
+    if (syncSoon) clearTimeout(syncSoon);
+    syncSoon = window.setTimeout(() => { syncSoon = null; syncNow(); }, delay);
   }
 
   let syncing = false;
@@ -3000,7 +3093,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v40';
+  const APP_VERSION = 'v41';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3130,7 +3223,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     loadCommunity();
     refreshSyncUi();
     if (syncCfg()) syncNow();
-    window.setInterval(() => { if (syncCfg() && !follower) syncNow(); }, 5 * 60 * 1000);
+    window.setInterval(() => { if (syncCfg() && !follower && !document.hidden) syncNow(); }, 60 * 1000);
+    window.addEventListener('focus', () => { if (syncCfg() && !follower) syncNow(); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && syncCfg() && !follower) syncNow(); });
   }
   function bootFailed(err) {
     // A stale HTML paired with a newer script, or a browser that refuses a file: say so
