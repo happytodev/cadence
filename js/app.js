@@ -540,7 +540,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
   function pinTrophy(id) {
     S.quest = (S.quest === id) ? null : id;
+    S.questAt = Date.now();
     if (S.quest) pourInto(trophy(S.quest));
+    // the pin also goes to a synchronous copy: unpinning and reloading at once used to
+    // bring the drawing back (the IndexedDB write was cut short by the reload)
+    try { localStorage.setItem('cadence.quest', JSON.stringify({ at: S.questAt, q: S.quest })); } catch {}
     save(); panelsDirty = true; render();
   }
   function spendOnQuest() {                    // a finished pomodoro feeds the pinned drawing
@@ -3086,6 +3090,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       sessions: S.sessions,
       filled: S.filled || {},
       quest: S.quest || null,
+      questAt: S.questAt || 0,
       profile: S.profile || null,
       deleted: S.deleted || { tasks: [], projects: [] },
       runtime: S.runtime || null,
@@ -3132,7 +3137,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       tasks: [...tMap.values()],
       sessions: [...sMap.values()].sort((a, b) => a.ts - b.ts),
       filled,
-      quest: local.quest || remote.quest || null,
+      // an unpin is a change as much as a pin: the most recent decision wins, not "who has one"
+      quest: Number(local.questAt || 0) >= Number(remote.questAt || 0) ? (local.quest || null) : (remote.quest || null),
+      questAt: Math.max(Number(local.questAt || 0), Number(remote.questAt || 0)),
       profile: (local.profile && (local.profile.name || local.profile.avatar || local.profile.rank)) ? local.profile : (remote.profile || local.profile || null),
       deleted: { tasks: [...delT], projects: [...delP] },
       // the block in progress travels too: the most recently touched runtime wins
@@ -3147,6 +3154,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     S.sessions = m.sessions;
     S.filled = m.filled;
     S.quest = m.quest;
+    S.questAt = Number(m.questAt || S.questAt || 0);
     S.profile = m.profile || S.profile;
     S.deleted = m.deleted || { tasks: [], projects: [] };
     if (!S.activeTaskId || !S.tasks.some((t) => t.id === S.activeTaskId)) {
@@ -3360,7 +3368,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v56';
+  const APP_VERSION = 'v57';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3466,6 +3474,10 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     // the runtime also has a synchronous copy on this device: pressing Pause (or Start)
     // and reloading straight away used to lose it — the async IndexedDB write was cut
     // short by the reload and the last saved state (running) came back
+    try {
+      const q = JSON.parse(localStorage.getItem('cadence.quest') || 'null');
+      if (q && Number(q.at) > Number(S.questAt || 0)) { S.quest = q.q || null; S.questAt = Number(q.at); }
+    } catch {}
     try {
       const rt = JSON.parse(localStorage.getItem('cadence.rt') || 'null');
       if (rt && Number(rt.at) > Number(S.runtimeAt || 0)) { S.runtime = rt.r || null; S.runtimeAt = Number(rt.at); }
