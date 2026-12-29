@@ -937,6 +937,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       elapsedMs += dt;
       if (mode === 'focus') {
         partMs += dt;
+        waterDue();
         if (now - lastSliceSave > 4000) { lastSliceSave = now; persistRuntime(); }
       }
       if (remainingMs <= 0) {
@@ -2610,6 +2611,13 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   const bindCheck = (id, key) => {
     $(id).addEventListener('change', (e) => { S.settings[key] = e.target.checked; save(); });
   };
+  if ($('#setWater')) $('#setWater').addEventListener('change', (e) => {
+    S.settings.water = e.target.checked; save();
+    if (e.target.checked) waterLast = Date.now();
+  });
+  if ($('#setWaterMin')) $('#setWaterMin').addEventListener('change', (e) => {
+    S.settings.waterMin = Number(e.target.value) || 60; save();
+  });
   bindCheck('#setAutoBreak', 'autoBreak');
   bindCheck('#setAutoFocus', 'autoFocus');
   bindCheck('#setOverflow', 'overflowOn');
@@ -3140,7 +3148,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v45';
+  const APP_VERSION = 'v46';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3230,6 +3238,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     $('#setOverflow').checked = S.settings.overflowOn;
     $('#setSound').checked = S.settings.sound;
     $('#setGamification').checked = S.settings.gamification;
+    if (S.settings.water === undefined) S.settings.water = true;
+    if (!S.settings.waterMin) S.settings.waterMin = 60;
+    if ($('#setWater')) $('#setWater').checked = !!S.settings.water;
+    if ($('#setWaterMin')) $('#setWaterMin').value = String(S.settings.waterMin);
+    waterLast = Date.now();
     if ($('#setShare')) $('#setShare').checked = !!S.settings.shareCounts;
     applyGamification();
     lang = S.settings.lang || detectLang();
@@ -3282,6 +3295,414 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     window.addEventListener('focus', () => { if (syncCfg() && !follower) syncNow(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && syncCfg() && !follower) syncNow(); });
   }
+
+  /* ===================== Cuby, the local assistant (rules only, no model) =====================
+     Every answer is computed from S.sessions on this device: no network, no download, and
+     no number is ever guessed. Questions are understood by keywords (FR / EN / PL). */
+
+  const CUBY_P = [
+    { id: 'today', re: /\baujourd ?hui\b|\btoday\b|\bdzis(?:iaj)?\b/ },
+    { id: 'yesterday', re: /\bhier\b|\byesterday\b|\bwczoraj\b/ },
+    { id: 'lastWeek', re: /\bsemaine derniere\b|\blast week\b|\b(?:zeszly|poprzedni) tydzien\b/ },
+    { id: 'thisWeek', re: /\bcette semaine\b|\bthis week\b|\bten tydzien\b/ },
+    { id: 'lastMonth', re: /\bmois dernier\b|\blast month\b|\b(?:zeszly|poprzedni) miesiac\b/ },
+    { id: 'thisMonth', re: /\bce mois\b|\bdu mois\b|\bthis month\b|\bten miesiac\b|\bmiesiacu\b/ },
+    { id: 'thisYear', re: /\bcette annee\b|\bthis year\b|\bten rok\b/ },
+    { id: 'all', re: /\bdepuis toujours\b|\ball time\b|\bever\b|\btoujours\b|\bwszystko\b|\bod poczatku\b|\ben tout\b/ },
+  ];
+
+  const CW = {
+    en: {
+      of: 'of focus', poms: (n) => n + ' pomodoro' + (n === 1 ? '' : 's'), days: (n) => n + ' day' + (n === 1 ? '' : 's'),
+      per: { today: 'today', yesterday: 'yesterday', thisWeek: 'this week', lastWeek: 'last week', thisMonth: 'this month', lastMonth: 'last month', thisYear: 'this year', all: 'all time', date: '{d}' },
+      project: 'project', task: 'task', everything: 'everything',
+      none: 'Nothing recorded there.', unknown: "I can't answer that one yet — tap a suggestion below.",
+      which: 'Which one do you mean?', last: 'Last time: {w}.', best: 'Best day: {w} — {d}.',
+      streak: 'Streak: {n} day(s) in a row · best {b}.', compare: '{a} → {b} ({d})',
+      cubes: (n) => n + ' cube' + (n === 1 ? '' : 's'), state: '{p} · {c} · {t} of {n} trophies collected', quest: 'Collecting {name} · {have}/{need} cubes',
+      overflow: 'Overflow in that period: {d}.', top: 'Most time on {name} ({d})', more: '… and {n} more',
+      chips: ['How long today?', 'Summary of this month', 'Day by day this month', 'Top tasks this week', 'Where am I?'],
+    },
+    fr: {
+      of: 'de focus', poms: (n) => n + ' pomodoro' + (n === 1 ? '' : 's'), days: (n) => n + ' jour' + (n === 1 ? '' : 's'),
+      per: { today: "aujourd'hui", yesterday: 'hier', thisWeek: 'cette semaine', lastWeek: 'la semaine dernière', thisMonth: 'ce mois-ci', lastMonth: 'le mois dernier', thisYear: 'cette année', all: 'depuis toujours', date: '{d}' },
+      project: 'projet', task: 'tâche', everything: 'tout',
+      none: 'Rien d’enregistré pour ça.', unknown: 'Je ne sais pas encore répondre à ça — essaie une suggestion ci-dessous.',
+      which: 'Lequel / laquelle ?', last: 'Dernière fois : {w}.', best: 'Meilleure journée : {w} — {d}.',
+      streak: 'Série : {n} jour(s) d’affilée · record {b}.', compare: '{a} → {b} ({d})',
+      cubes: (n) => n + ' cube' + (n === 1 ? '' : 's'), state: '{p} · {c} · {t} trophées sur {n}', quest: 'Collecte : {name} · {have}/{need} cubes',
+      overflow: 'Overflow sur la période : {d}.', top: 'Le plus de temps : {name} ({d})', more: '… et {n} de plus',
+      chips: ["Combien aujourd'hui ?", 'Résumé de ce mois-ci', 'Jour par jour ce mois-ci', 'Top tâches cette semaine', "Où j'en suis ?"],
+    },
+    pl: {
+      of: 'fokusu', poms: (n) => n + ' pomodoro', days: (n) => n + ' dzie' + (n === 1 ? 'ń' : 'ni'),
+      per: { today: 'dzisiaj', yesterday: 'wczoraj', thisWeek: 'w tym tygodniu', lastWeek: 'w zeszłym tygodniu', thisMonth: 'w tym miesiącu', lastMonth: 'w zeszłym miesiącu', thisYear: 'w tym roku', all: 'od początku', date: '{d}' },
+      project: 'projekt', task: 'zadanie', everything: 'wszystko',
+      none: 'Brak zapisanych danych.', unknown: 'Jeszcze nie umiem na to odpowiedzieć — dotknij podpowiedzi.',
+      which: 'Które?', last: 'Ostatnio: {w}.', best: 'Najlepszy dzień: {w} — {d}.',
+      streak: 'Seria: {n} dni z rzędu · rekord {b}.', compare: '{a} → {b} ({d})',
+      cubes: (n) => n + ' wolnych kostek', state: '{p} · {c} · {t} z {n} trofeów', quest: 'Kolekcja: {name} · {have}/{need} kostek',
+      overflow: 'Przekroczenie w tym okresie: {d}.', top: 'Najwięcej czasu: {name} ({d})', more: '… i {n} więcej',
+      chips: ['Ile dzisiaj?', 'Podsumowanie tego miesiąca', 'Dzień po dniu w tym miesiącu', 'Najdłuższe zadania w tym tygodniu', 'Gdzie jestem?'],
+    },
+  };
+
+  const CUBY_STOP = new Set('combien temps passe sur le la les ce cette mois semaine aujourd hui hier jour jours par resume detail derniere fois quoi quelles taches tache projet projets project projects task tasks dans pour moi mes mon ma du de des avec est que qui comment quand ai je travailler travaille travailed work worked how much time spent on this month week today yesterday all the of in did my and over plan top plus long longest meilleure journee best day streak serie affilee overflow etat ou suis status statut cubes trophees trophies stan ile pomodoro pomodoros bloc blocs rounds sessions session summary show donne liste list repartition breakdown vs compare comparaison rapport daily per day by row fro today hier wczoraj tydzien miesiac rok czasu ile jak na w i z do od przez dnia dzien'.split(' '));
+
+  function cubyLang() { return (lang === 'fr' || lang === 'pl') ? lang : 'en'; }
+  function cubyNorm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2019']/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function cubyDur(sec) {
+    const m = Math.round(sec / 60);
+    const h = Math.floor(m / 60), mm = m % 60;
+    return h ? h + ' h ' + String(mm).padStart(2, '0') : m + ' min';
+  }
+  function cubyWhen(ts) {
+    const l = cubyLang();
+    const d = new Date(ts);
+    return d.toLocaleDateString(l === 'en' ? 'en-GB' : l, { weekday: 'short', day: 'numeric', month: 'short' }) + ' · ' + d.toLocaleTimeString(l === 'en' ? 'en-GB' : l, { hour: '2-digit', minute: '2-digit' });
+  }
+  function cubyDay(ts) {
+    const l = cubyLang();
+    return new Date(ts).toLocaleDateString(l === 'en' ? 'en-GB' : l, { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  function cubySpan(id) {
+    const now = new Date();
+    const end = new Date(now); end.setHours(23, 59, 59, 999);
+    const mon = (now.getDay() + 6) % 7;
+    if (id === 'today') return [dayStart(0), end.getTime()];
+    if (id === 'yesterday') return [dayStart(-1), dayStart(0) - 1];
+    if (id === 'thisWeek') return [dayStart(-mon), end.getTime()];
+    if (id === 'lastWeek') { const s = dayStart(-mon - 7); return [s, s + 7 * 86400000 - 1]; }
+    if (id === 'thisMonth') return [new Date(now.getFullYear(), now.getMonth(), 1).getTime(), end.getTime()];
+    if (id === 'lastMonth') return [new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime(), new Date(now.getFullYear(), now.getMonth(), 1).getTime() - 1];
+    if (id === 'thisYear') return [new Date(now.getFullYear(), 0, 1).getTime(), end.getTime()];
+    return [0, end.getTime()];
+  }
+
+  function cubyDate(q) {
+    const iso = q.match(/\b(20\d{2}) (\d{1,2}) (\d{1,2})\b/);
+    if (iso) return new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3])).getTime();
+    const dm = q.match(/\b(\d{1,2}) (\d{1,2})\b/);
+    const months = { janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12, january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12, stycznia: 1, lutego: 2, marca: 3, kwietnia: 4, maja: 5, czerwca: 6, lipca: 7, sierpnia: 8, wrzesnia: 9, pazdziernika: 10, listopada: 11, grudnia: 12 };
+    for (const [name, m] of Object.entries(months)) {
+      const r = q.match(new RegExp('\\b(\\d{1,2}) ' + name + '\\b'));
+      if (r) return new Date(new Date().getFullYear(), m - 1, Number(r[1])).getTime();
+    }
+    return null;
+  }
+
+  function cubyEntity(q) {
+    const qset = new Set(q.split(' '));
+    const words = q.split(' ').filter((w) => w.length >= 3 && !CUBY_STOP.has(w));
+    if (!words.length) return null;
+    const cands = [];
+    S.projects.forEach((p) => { if (p.id !== 'none') cands.push({ kind: 'project', id: p.id, name: p.name }); });
+    S.tasks.forEach((t) => cands.push({ kind: 'task', id: t.id, name: t.title }));
+    const scored = cands.map((c) => {
+      const nw = cubyNorm(c.name).split(' ').filter((w) => w.length >= 3 && !CUBY_STOP.has(w));
+      let hit = 0;
+      nw.forEach((w) => {
+        if (qset.has(w)) hit += 1;
+        else if (w.length >= 4 && words.some((qw) => qw.length >= 4 && (w.startsWith(qw.slice(0, 4)) || qw.startsWith(w.slice(0, 4))))) hit += 0.5;
+      });
+      return { kind: c.kind, id: c.id, name: c.name, hit, score: hit / Math.sqrt(nw.length || 1) };
+    }).filter((c) => c.hit > 0).sort((a, b) => b.score - a.score);
+    if (!scored.length) return null;
+    const best = scored[0].score;
+    const tie = scored.filter((c) => Math.abs(c.score - best) < 0.02).slice(0, 4);
+    return tie.length > 1 ? { ambiguous: tie } : scored[0];
+  }
+
+  function cubyEntSecs(s, ent) {
+    if (s.parts && s.parts.length) {
+      return s.parts.reduce((a, c) => a + ((ent.kind === 'project' ? c.projectId === ent.id : c.taskId === ent.id) ? (c.seconds || 0) : 0), 0);
+    }
+    if (ent.kind === 'project') return s.projectId === ent.id ? (s.seconds || 0) : 0;
+    return cubyNorm(s.taskTitle) === cubyNorm(ent.name) ? (s.seconds || 0) : 0;
+  }
+
+  function cubyRows(list, kind, ent) {
+    const map = new Map();
+    list.forEach((s) => {
+      const chunks = (s.parts && s.parts.length) ? s.parts : [{ projectId: s.projectId, taskId: null, taskTitle: s.taskTitle, seconds: s.seconds || 0 }];
+      chunks.forEach((c) => {
+        if (ent && ent.kind === 'project' && c.projectId !== ent.id) return;
+        if (ent && ent.kind === 'task') {
+          const ok = c.taskId ? c.taskId === ent.id : cubyNorm(c.taskTitle || '') === cubyNorm(ent.name);
+          if (!ok) return;
+        }
+        const key = kind === 'project' ? (c.projectId || 'none') : (c.taskId || 't:' + cubyNorm(c.taskTitle || ''));
+        const t = c.taskId ? S.tasks.find((x) => x.id === c.taskId) : null;
+        const label = kind === 'project' ? proj(c.projectId).name : (t ? t.title : (c.taskTitle || '?'));
+        const cur = map.get(key) || { label, sec: 0 };
+        cur.sec += c.seconds || 0;
+        map.set(key, cur);
+      });
+    });
+    return [...map.values()].filter((r) => r.sec > 0).sort((a, b) => b.sec - a.sec);
+  }
+
+  function cubyTable(rows) {
+    return '<table>' + rows.map((r) => '<tr><td>' + escapeHtml(r[0]) + '</td><td>' + escapeHtml(r[1]) + '</td></tr>').join('') + '</table>';
+  }
+
+  function cubyPeriodLabel(pid) {
+    const W = CW[cubyLang()];
+    return pid === 'date' || pid === 'custom' ? W.per.date.replace('{d}', '') : W.per[pid];
+  }
+
+  function cubyAnswer(raw) {
+    const L = cubyLang();
+    const W = CW[L];
+    const q = cubyNorm(raw);
+    if (!q) return { html: '<p>' + W.unknown + '</p>', chips: W.chips };
+
+    let pid = '';
+    const hitsP = CUBY_P.filter((pr) => pr.re.test(q)).map((pr) => pr.id);
+    if (hitsP.length) {
+      const prefer = ['today', 'thisWeek', 'thisMonth', 'thisYear'].find((id) => hitsP.includes(id));
+      pid = prefer || hitsP[0];
+    }
+    let from = null, to = null, dateLabel = '';
+    if (!pid) {
+      const d = cubyDate(q);
+      if (d != null) { pid = 'date'; from = d; to = d + 86400000 - 1; dateLabel = cubyDay(d); } else pid = 'all';
+    }
+    if (from == null) { const sp = cubySpan(pid); from = sp[0]; to = sp[1]; }
+    const periodLabel = pid === 'date' ? dateLabel : cubyPeriodLabel(pid);
+
+    const entRes = cubyEntity(q);
+    if (entRes && entRes.ambiguous) {
+      return {
+        html: '<div class="cuby-h">' + W.which + '</div>',
+        chips: entRes.ambiguous.map((c) => c.name + ' (' + (c.kind === 'project' ? W.project : W.task) + ')'),
+      };
+    }
+    const ent = entRes || null;
+    const all = S.sessions.filter((s) => s.ts >= from && s.ts <= to);
+    const list = ent ? all.filter((s) => cubyEntSecs(s, ent) > 0) : all;
+    const secs = ent ? list.reduce((a, s) => a + cubyEntSecs(s, ent), 0) : list.reduce((a, s) => a + (s.seconds || 0), 0);
+    const head = '<div class="cuby-h">' + escapeHtml((ent ? ent.name + ' — ' : '') + periodLabel) + '</div>';
+
+    const M = {
+      daily: /jour par jour|par jour|day by day|per day|po dniu|dzien po dniu/.test(q),
+      summary: /resume|summary|synthese|podsumowanie/.test(q),
+      last: /derniere fois|last time|last worked|kiedy ostatnio|ostatni raz|when did i/.test(q),
+      best: /meilleure journee|best day|najlepszy dzien/.test(q),
+      streak: /serie|streak|d affilee|affilee|dni z rzedu/.test(q),
+      compare: /compare|comparaison| vs |par rapport|porownaj/.test(q),
+      overflow: /overflow|depassement|przekroczen/.test(q),
+      top: /top |plus long|longest|najdluzsz|classement|ranking/.test(q),
+      list: /sur quoi|quelles taches|what did i work|on what|co robilem|liste|list|repartition|breakdown/.test(q),
+      state: /ou j en suis|where am i|etat|statut|status|how am i|stan|trophee|trophies|cube|kostk/.test(q),
+      count: /combien de pomodoros|how many pomodoros|ile pomodorow/.test(q),
+    };
+
+    const chips = W.chips;
+    const anyMetric = Object.values(M).some(Boolean);
+    const asksTime = /combien|how long|how much|temps|time|duree|duration|ile|jak dlugo/.test(q);
+    if (!anyMetric && !asksTime && !ent) return { html: '<p>' + escapeHtml(W.unknown) + '</p>', chips };
+
+    if (M.daily) {
+      const byDay = new Map();
+      list.forEach((s) => {
+        const k = dayKey(s.ts);
+        const sec = ent ? cubyEntSecs(s, ent) : (s.seconds || 0);
+        if (!sec) return;
+        const cur = byDay.get(k) || { sec: 0, n: 0 };
+        cur.sec += sec; cur.n += 1;
+        byDay.set(k, cur);
+      });
+      if (!byDay.size) return { html: head + '<p>' + W.none + '</p>', chips };
+      const keys = [...byDay.keys()].sort().reverse();
+      const shown = keys.slice(0, 31);
+      const rows = shown.map((k) => [cubyDay(new Date(k + 'T12:00:00').getTime()), cubyDur(byDay.get(k).sec) + ' · ' + W.poms(byDay.get(k).n)]);
+      const totalRow = [W.of, cubyDur(secs)];
+      return {
+        html: head + '<div class="cuby-big">' + cubyDur(secs) + ' ' + W.of + '</div>' + cubyTable(rows) + '<p>' + escapeHtml(W.poms(byDay.size ? [...byDay.values()].reduce((a, v) => a + v.n, 0) : 0) + ' · ' + W.days(byDay.size)) + '</p>' + (keys.length > shown.length ? '<p>' + escapeHtml(W.more.replace('{n}', keys.length - shown.length)) + '</p>' : ''),
+        chips,
+      };
+    }
+
+    if (M.compare) {
+      const len = to - from + 1;
+      const prevList = S.sessions.filter((s) => s.ts >= from - len && s.ts < from);
+      const prevSecs = ent ? prevList.reduce((a, s) => a + cubyEntSecs(s, ent), 0) : prevList.reduce((a, s) => a + (s.seconds || 0), 0);
+      const d = secs - prevSecs;
+      const sign = d >= 0 ? '+' : '−';
+      const txt = W.compare.replace('{a}', cubyDur(prevSecs)).replace('{b}', cubyDur(secs)).replace('{d}', sign + ' ' + cubyDur(Math.abs(d)));
+      return { html: head + '<div class="cuby-big">' + escapeHtml(txt) + '</div><p>' + escapeHtml(W.poms((ent ? list : list).length) + ' (' + periodLabel + ')') + '</p>', chips };
+    }
+
+    if (M.last) {
+      const hits = list.filter((s) => (ent ? cubyEntSecs(s, ent) : (s.seconds || 0)) > 0);
+      if (!hits.length) return { html: head + '<p>' + W.none + '</p>', chips };
+      const s = hits[hits.length - 1];
+      return { html: '<div class="cuby-h">' + escapeHtml(ent ? ent.name : W.everything) + '</div><p>' + escapeHtml(W.last.replace('{w}', cubyWhen(s.ts))) + '</p>', chips };
+    }
+
+    if (M.best) {
+      const byDay = new Map();
+      list.forEach((s) => { const k = dayKey(s.ts); byDay.set(k, (byDay.get(k) || 0) + (ent ? cubyEntSecs(s, ent) : (s.seconds || 0))); });
+      if (!byDay.size) return { html: head + '<p>' + W.none + '</p>', chips };
+      let bk = '', bs = 0;
+      byDay.forEach((v, k) => { if (v > bs) { bs = v; bk = k; } });
+      return { html: '<div class="cuby-h">' + escapeHtml((ent ? ent.name + ' — ' : '') + periodLabel) + '</div><p>' + escapeHtml(W.best.replace('{w}', cubyDay(new Date(bk + 'T12:00:00').getTime())).replace('{d}', cubyDur(bs))) + '</p>', chips };
+    }
+
+    if (M.streak) {
+      const days = new Set(S.sessions.map((s) => dayKey(s.ts)));
+      const sorted = [...days].sort();
+      let best = 0, run = 0, prev = 0;
+      sorted.forEach((k) => {
+        const t = new Date(k + 'T12:00:00').getTime();
+        run = (prev && t - prev === 86400000) ? run + 1 : 1;
+        best = Math.max(best, run); prev = t;
+      });
+      const todayK = dayKey(Date.now()), yestK = dayKey(Date.now() - 86400000);
+      let now = 0;
+      if (days.has(todayK) || days.has(yestK)) {
+        for (let i = 0; i < 400; i += 1) {
+          const k = dayKey(Date.now() - i * 86400000);
+          if (days.has(k)) now += 1;
+          else if (i > 0) break;
+        }
+      }
+      return { html: '<div class="cuby-h">' + escapeHtml(L === 'fr' ? 'Série' : L) + '</div><p>' + escapeHtml(W.streak.replace('{n}', now).replace('{b}', best)) + '</p>', chips };
+    }
+
+    if (M.overflow) {
+      const ov = list.reduce((a, s) => a + (s.overflowSeconds || 0), 0);
+      return { html: head + '<p>' + escapeHtml(ov ? W.overflow.replace('{d}', cubyDur(ov)) : W.none) + '</p>', chips };
+    }
+
+    if (M.state) {
+      const poms = S.sessions.filter((s) => !s.partial).length;
+      const spentCubes = spent();
+      const collected = TROPHIES.filter((t) => (S.filled[t.id] || 0) >= trophyCells(t)).length;
+      const nowLabel = L === 'fr' ? 'Maintenant' : (L === 'pl' ? 'Teraz' : 'Right now');
+      let html = '<div class="cuby-h">' + escapeHtml(nowLabel) + '</div>'
+        + '<div class="cuby-big">' + escapeHtml(W.state.replace('{p}', W.poms(poms)).replace('{c}', W.cubes(balance())).replace('{t}', collected).replace('{n}', TROPHIES.length)) + '</div>';
+      const t = S.quest ? trophy(S.quest) : null;
+      if (t) html += '<p>' + escapeHtml(W.quest.replace('{name}', t.name).replace('{have}', Math.min(S.filled[t.id] || 0, trophyCells(t))).replace('{need}', trophyCells(t))) + '</p>';
+      return { html, chips };
+    }
+
+    if (M.top || M.list) {
+      const kind = ent && ent.kind === 'project' ? 'task' : (ent ? 'project' : 'task');
+      const rows = cubyRows(list, kind, ent);
+      if (!rows.length) return { html: head + '<p>' + W.none + '</p>', chips };
+      const shown = rows.slice(0, M.top ? 5 : 10);
+      const tbl = cubyTable(shown.map((r) => [r.label, cubyDur(r.sec) + ' (' + Math.round((r.sec / (secs || 1)) * 100) + '%)']));
+      return { html: head + '<div class="cuby-big">' + cubyDur(secs) + ' ' + W.of + '</div>' + tbl + (rows.length > shown.length ? '<p>' + escapeHtml(W.more.replace('{n}', rows.length - shown.length)) + '</p>' : ''), chips };
+    }
+
+    if (M.summary) {
+      const byDay = new Map();
+      list.forEach((s) => { const k = dayKey(s.ts); byDay.set(k, (byDay.get(k) || 0) + (ent ? cubyEntSecs(s, ent) : (s.seconds || 0))); });
+      let bk = '', bs = 0;
+      byDay.forEach((v, k) => { if (v > bs) { bs = v; bk = k; } });
+      const rows = cubyRows(list, 'project', null).slice(0, 4);
+      let html = head + '<div class="cuby-big">' + cubyDur(secs) + ' ' + W.of + '</div>'
+        + '<p>' + escapeHtml(W.poms(list.length) + ' · ' + W.days(byDay.size)) + '</p>';
+      if (bs) html += '<p>' + escapeHtml(W.best.replace('{w}', cubyDay(new Date(bk + 'T12:00:00').getTime())).replace('{d}', cubyDur(bs))) + '</p>';
+      if (rows.length) html += cubyTable(rows.map((r) => [r.label, cubyDur(r.sec)]));
+      return { html, chips };
+    }
+
+    /* default: total time for the entity (or everything) in the period */
+    if (!secs) return { html: head + '<p>' + W.none + '</p>', chips };
+    const byDay = new Set(list.map((s) => dayKey(s.ts)));
+    let html = head + '<div class="cuby-big">' + cubyDur(secs) + ' ' + W.of + '</div>'
+      + '<p>' + escapeHtml(W.poms(list.length) + ' · ' + W.days(byDay.size)) + '</p>';
+    if (!ent) {
+      const rows = cubyRows(list, 'project', null).slice(0, 4);
+      if (rows.length > 1) html += cubyTable(rows.map((r) => [r.label, cubyDur(r.sec)]));
+    } else if (ent.kind === 'project') {
+      const rows = cubyRows(list, 'task', ent).slice(0, 4);
+      if (rows.length > 1) html += cubyTable(rows.map((r) => [r.label, cubyDur(r.sec)]));
+    }
+    return { html, chips };
+  }
+
+  /* ---------- Cuby UI: panel, chips, bubble, water reminder ---------- */
+  let waterLast = 0;
+  let bubbleTimer = null;
+
+  function showCubyBubble(text, ms = 20000) {
+    const el = $('#cubyBubble');
+    if (!el) return;
+    el.textContent = text;
+    el.hidden = false;
+    if (window.Notification && Notification.permission === 'granted' && document.hidden) {
+      try { new Notification('Cuby', { body: text, silent: true }); } catch {}
+    }
+    if (bubbleTimer) clearTimeout(bubbleTimer);
+    bubbleTimer = window.setTimeout(() => { el.hidden = true; }, ms);
+  }
+
+  function waterDue() {
+    if (!S.settings.water) return;
+    const every = (Number(S.settings.waterMin) || 60) * 60000;
+    if (!waterLast) { waterLast = Date.now(); return; }
+    if (Date.now() - waterLast < every) return;
+    waterLast = Date.now();
+    const msg = { en: '💧 A glass of water? Cuby says it is time.', fr: "💧 Un verre d'eau ? Cuby te le rappelle.", pl: '💧 Szklanka wody? Cuby przypomina.' };
+    showCubyBubble(msg[cubyLang()] || msg.en);
+  }
+
+  function cubySetChips(list) {
+    const box = $('#cubyChips');
+    if (!box) return;
+    box.innerHTML = '';
+    list.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = c;
+      b.addEventListener('click', () => {
+        const inp = $('#cubyAsk');
+        if (inp) inp.value = c;
+        cubySubmit(c);
+      });
+      box.appendChild(b);
+    });
+  }
+
+  function cubySubmit(text) {
+    const out = $('#cubyAnswer');
+    if (!out) return;
+    try {
+      const a = cubyAnswer(text);
+      out.innerHTML = a.html;
+      cubySetChips(a.chips || CW[cubyLang()].chips);
+    } catch (err) {
+      out.innerHTML = '<p>' + escapeHtml(String(err && err.message ? err.message : err)) + '</p>';
+    }
+  }
+
+  function cubyShow(open) {
+    const pnl = $('#cubyPanel');
+    if (!pnl) return;
+    pnl.hidden = open === undefined ? !pnl.hidden : !open;
+    if (!pnl.hidden) {
+      cubySetChips(CW[cubyLang()].chips);
+      const inp = $('#cubyAsk');
+      if (inp) inp.focus();
+    }
+  }
+
+  if ($('#cubyBtn')) $('#cubyBtn').addEventListener('click', () => cubyShow());
+  if ($('#cubyClose')) $('#cubyClose').addEventListener('click', () => cubyShow(false));
+  if ($('#cubyForm')) $('#cubyForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = $('#cubyAsk');
+    const v = inp ? inp.value.trim() : '';
+    if (v) cubySubmit(v);
+  });
+  if ($('#cubyBubble')) $('#cubyBubble').addEventListener('click', (e) => { e.currentTarget.hidden = true; });
+  if ($('#setWater')) $('#setWater').checked = S.settings.water !== false;
+
   function bootFailed(err) {
     // A stale HTML paired with a newer script, or a browser that refuses a file: say so
     // instead of leaving a dead page that looks like a design without content.

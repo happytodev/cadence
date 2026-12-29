@@ -741,3 +741,37 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 
 /* task row: planned (stepper) + what is already done / over */
 .task-spent { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+
+/* ---------- Cuby: the button, the bubble and the assistant card ---------- */
+.mascot-wrap { position: relative; }
+.mascot-btn { background: none; border: 0; padding: 0; cursor: pointer; line-height: 0; border-radius: 16px; }
+.mascot-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cuby-bubble { position: absolute; right: 96px; top: 2px; max-width: 220px; padding: 8px 11px; border-radius: 12px;
+  background: var(--card, #fff); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.12);
+  font-size: 12px; line-height: 1.35; color: var(--ink); cursor: pointer; z-index: 5; }
+.cuby-bubble[hidden] { display: none; }
+.cuby-card[hidden] { display: none; }
+.cuby-card { grid-column: 1 / -1; }
+.cuby-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.cuby-head h2 { margin: 0; font-size: 20px; }
+.cuby-sub { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cuby-close { background: none; border: 0; font-size: 20px; line-height: 1; cursor: pointer; color: var(--muted); padding: 0 2px; }
+.cuby-form { display: flex; gap: 8px; margin-top: 10px; }
+.cuby-form input { flex: 1 1 auto; min-width: 0; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: transparent; font: inherit; font-size: 13px; color: var(--ink); }
+.cuby-form button { padding: 9px 16px; border-radius: 10px; border: 0; background: var(--accent); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+.cuby-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cuby-chips button { font-family: var(--mono); font-size: 11px; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); cursor: pointer; }
+.cuby-chips button:hover { border-color: var(--accent); color: var(--accent); }
+.cuby-answer { margin-top: 10px; font-size: 13px; line-height: 1.5; }
+.cuby-answer:empty { display: none; }
+.cuby-answer .cuby-h { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 2px; }
+.cuby-answer .cuby-big { font-size: 20px; font-family: var(--serif, Georgia, serif); }
+.cuby-answer table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12px; }
+.cuby-answer td { padding: 3px 0; border-bottom: 1px solid var(--line); font-family: var(--mono); }
+.cuby-answer td:last-child { text-align: right; }
+
+/* task row: the project select sits at the right edge on every row, done/over are pills */
+.task-meta { flex: 1 1 100%; flex-wrap: nowrap; }
+.task-project { margin-left: auto; }
+.task-spent { font-family: var(--mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
