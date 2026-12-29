@@ -3093,7 +3093,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v41';
+  const APP_VERSION = 'v42';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3192,6 +3192,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     remainingMs = durationMs(mode);
     if (!(await leadership())) { becomeFollower(); return; }
     restoreRuntime();
+    // a block that was alive before v41 carries no owner/timestamp: stamp it now so it
+    // can travel to the other devices (otherwise its age reads as 0 and it is ignored)
+    if (S.runtime) {
+      S.runtime.origin = S.runtime.origin || S.installId;
+      S.runtime.updatedAt = S.runtime.updatedAt || Date.now();
+      S.runtimeAt = Math.max(S.runtimeAt || 0, S.runtime.updatedAt);
+      save();
+    }
     panelsDirty = true;
     render();
     updateWelcome();
