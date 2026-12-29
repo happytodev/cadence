@@ -812,3 +812,6 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* when the bubble has no room above Cuby it flips under him, tail up */
 .cuby-card.is-below { bottom: auto; top: calc(100% + 18px); transform-origin: 92% 0; transform: rotate(.6deg); }
 .cuby-card.is-below::after { bottom: auto; top: -12px; transform: rotate(225deg); border-radius: 0 5px 0 0; }
+
+/* the Cubes card hugs its content instead of stretching to the height of its neighbour */
+.cubes { align-self: start; }

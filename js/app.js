@@ -566,7 +566,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const OFFSET = Math.max(PAD, Math.round((fieldW - ZONE) / 2));
     const minX = OFFSET + HALF, maxX = OFFSET + ZONE - HALF;
     const floorY = fieldH - 2 - HALF;
-    const g = 2400, dt = 1 / 120, STEPS = 240;
+    const g = 2400, dt = 1 / 120, STEPS = 170;
 
     const dropOne = (id, placed) => {
       const h = hash(id);
@@ -594,7 +594,13 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
             if (dy < 0) {               // came from above: it rests on the top face
               b.y -= oy;
               b.vy = b.vy > 160 ? -b.vy * 0.18 : 0;
-              b.vx *= 0.72;
+              // a cube leaning on one edge is a ramp: what lands on it slides down-slope
+              if (p.r && Math.abs(p.r) > 2) {
+                b.vx += Math.sign(p.r) * (Math.abs(p.r) / 12) * 520 * dt;
+                b.vx *= 0.96;
+              } else {
+                b.vx *= 0.72;
+              }
               contact = p;
             } else {                     // hit a bottom face on the way up
               b.y += oy;
@@ -625,7 +631,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
             if (off <= 0) left = true; else right = true;
           }
 
-          if (!((left && right) || near <= HALF - 3)) {
+          if (!((left && right) || near <= HALF - 1.5)) {
             const dir = b.x >= contact.x ? 1 : -1;
             b.x = contact.x + dir * (SZ + SKIN);
             b.vx = dir * 26;
@@ -689,6 +695,21 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       return set;
     };
 
+    /* how much a cube leans: 0 flat on the floor or well supported, up to 12° when it rests
+       on a single edge of the cube under it */
+    const tiltFor = (list, idx) => {
+      const b = list[idx];
+      if (b.y >= floorY - 0.5) return 0;
+      const under = list.filter((p, j) => j !== idx && Math.abs(p.y - (b.y + SZ)) < 2.5 && Math.abs(p.x - b.x) <= HALF + 1);
+      const both = under.some((p) => b.x - p.x < 0) && under.some((p) => b.x - p.x > 0);
+      if (under.length === 1 && !both) {
+        const off = b.x - under[0].x;
+        const over = Math.abs(off) - 2.5;
+        if (over > 0) return Math.sign(off) * Math.min(1, over / 2.1) * 14;
+      }
+      return 0;
+    };
+
     const attempt = (list) => {
       let placed = [];
       let knocks = 0;
@@ -697,13 +718,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
         const r = dropOne(list[i].id, placed);
         if (!r) return { ok: false, placed: placed.length, placedList: placed };
         placed.push({ i, x: r.x, y: r.y });
+        placed[placed.length - 1].r = tiltFor(placed, placed.length - 1);
 
         // the newcomer landed on a cube that was already at the edge of its own support:
         // that cube loses its balance, and it and what sits on it fall again
-        if (knocks < 24) {
+        if (knocks < 8) {
           const sup = placed.filter((p) => p.i !== i
             && Math.abs(p.y - (r.y + SZ)) < 2.4 && Math.abs(p.x - r.x) <= HALF + 1);
-          const weak = sup.find((p) => p.y < floorY - 0.5 && edgeLoad(placed, p) > HALF - 3);
+          const weak = sup.find((p) => p.y < floorY - 0.5 && edgeLoad(placed, p) > HALF - 1.5);
 
           if (weak) {
             const fallers = subtree(placed, weak);
@@ -730,29 +752,13 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
     const items = res.placedList;
 
-    // a cube that came to rest astride the edge of the one under it leans on that edge:
-    // the further past the centre it sits, the steeper the tilt. A supported one stays flat.
-    return items.map((b, idx) => {
-      let r = 0;
-
-      if (b.y < floorY - 0.5) {
-        const under = items.filter((p, j) => j !== idx
-          && Math.abs(p.y - (b.y + SZ)) < 2.5 && Math.abs(p.x - b.x) <= HALF + 1);
-        const both = under.some((p) => b.x - p.x < 0) && under.some((p) => b.x - p.x > 0);
-
-        if (under.length === 1 && !both) {
-          const off = b.x - under[0].x;
-          const over = Math.abs(off) - 2.5;
-          if (over > 0) r = Math.sign(off) * Math.min(1, over / 2.4) * 12;
-        }
-      }
-
-      return {
-        x: Math.max(0, Math.min(fieldW - SZ, b.x - HALF)),
-        y: Math.max(0, Math.min(fieldH - SZ, b.y - HALF)),
-        r,
-      };
-    });
+    // the settled heap gets its final tilt (the same rule used while dropping)
+    items.forEach((b, idx) => { b.r = tiltFor(items, idx); });
+    return items.map((b) => ({
+      x: Math.max(0, Math.min(fieldW - SZ, b.x - HALF)),
+      y: Math.max(0, Math.min(fieldH - SZ, b.y - HALF)),
+      r: b.r || 0,
+    }));
   }
 
   /* how many cubes the tray can visibly hold at this size */
@@ -1687,7 +1693,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     field.dataset.mode = grid ? 'grid' : 'pile';
 
     const w = field.clientWidth || 600;
-    const h = field.clientHeight || 150;
+    // the pile is always simulated in the nominal tray (150 px); the tray's own height is
+    // then squeezed to the heap so no empty band is left under the legend
+    const h = 150;
     // a month or a year holds more cubes than the tray can show: draw the latest ones
     const cap = pileCapacity(w, h);
     let shown = cubes.length > cap ? cubes.slice(cubes.length - cap) : cubes;
@@ -1700,8 +1708,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       const items = simulatePile(shown, w, h);
       shown = shown.slice(shown.length - items.length);
       pile = items;
+      const top = pile.length ? Math.min(...pile.map((c) => c.y)) : h;
+      const used = Math.max(34, Math.min(h, Math.ceil(h - top) + 4));
+      field.style.height = used + 'px';
+      const shift = h - used;
+      pile.forEach((c) => { c.y = Math.max(0, c.y - shift); });
       lastPilePos = new Map(shown.map((c, i) => [c.id, { x: pile[i].x, y: pile[i].y, r: pile[i].r }]));
     } else {
+      field.style.height = '';
       lastPilePos = new Map();
     }
 
@@ -3231,7 +3245,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v49';
+  const APP_VERSION = 'v50';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
