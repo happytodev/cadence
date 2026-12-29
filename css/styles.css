@@ -813,5 +813,28 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .cuby-card.is-below { bottom: auto; top: calc(100% + 18px); transform-origin: 92% 0; transform: rotate(.6deg); }
 .cuby-card.is-below::after { bottom: auto; top: -12px; transform: rotate(225deg); border-radius: 0 5px 0 0; }
 
-/* the Cubes card hugs its content instead of stretching to the height of its neighbour */
-.cubes { align-self: start; }
+/* ---------- Cubes card: same height as Today, the heap and the legend sit at the bottom --- */
+.cubes { align-self: stretch; display: flex; flex-direction: column; }
+.cubes .cube-field[data-mode="pile"] { height: auto; flex: 1 1 auto; min-height: 150px; }
+.cubes .cube-legend { margin-top: 12px; }
+
+/* ---------- a finished focus falls from the bar into the tray ---------- */
+.card.timer { position: relative; }
+.drop-ghost { position: absolute; width: 18px; height: 18px; border-radius: 3px; background: var(--c, #c08a2e);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c, #c08a2e) 68%, var(--ink)); z-index: 0; pointer-events: none;
+  will-change: transform; }
+.timer.is-dropping > *:not(.drop-ghost) { position: relative; z-index: 2; }
+.timer.is-dropping .now-strip { opacity: .62; transition: opacity .35s ease; }
+#timeFill.is-merging i { transform-origin: center; transform: scaleX(.06); opacity: 0;
+  transition: transform .32s cubic-bezier(.4,0,.2,1), opacity .26s ease; }
+.mascot.m-grab { animation: cubyGrab .62s cubic-bezier(.3,.05,.4,1); }
+@keyframes cubyGrab {
+  0% { transform: translateY(0) rotate(0); }
+  35% { transform: translateY(-10px) rotate(-8deg) scale(1.06); }
+  65% { transform: translateY(-4px) rotate(6deg) scale(1.02); }
+  100% { transform: translateY(0) rotate(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .drop-ghost { display: none; }
+  .mascot.m-grab { animation: none; }
+}

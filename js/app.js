@@ -369,6 +369,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   let animateCubes = false;
   let lastCubeSig = '';
   let newProjColor = PALETTE[0].color;
+  const DROP_FLIGHT = 1700;   // ms: the cube's trip from the focus bar to the tray
   let lastPilePos = new Map();   // cube id -> last drawn position, so a reshuffle falls instead of jumping
   let newTaskProject = 'none';   // project chosen in the add-task form
   let newTaskColor = null;       // colour picked for a project created from that form
@@ -1684,6 +1685,65 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     ).join('');
   }
 
+  /* A finished focus turns its ten segments into one cube: Cuby catches it, lets it go at
+     a random spot of the card, and it falls down the card (behind the buttons, seen through
+     the Working-on strip) until the tray below catches it. One animation drives the trip,
+     a timer does the clean-up so nothing waits on a finished promise. */
+  function dropCeremony(landX, landY, cubeEl) {
+    const card = document.querySelector('.card.timer');
+    const bar = $('#timeFill');
+    const mascot = $('#cubyBtn');
+    if (!card || !bar || !cubeEl) { if (cubeEl) cubeEl.style.opacity = ''; return; }
+    const cr = card.getBoundingClientRect();
+    const br = bar.getBoundingClientRect();
+    const mr = mascot ? mascot.getBoundingClientRect() : br;
+    const color = getComputedStyle(cubeEl).getPropertyValue('--c').trim() || '#c08a2e';
+    const at = (x, y) => ({ x: Math.round(x - cr.left - 9), y: Math.round(y - cr.top - 9) });
+
+    const start = at(br.left + br.width / 2, br.top + br.height / 2);
+    const hand = at(mr.left + mr.width / 2, mr.top + mr.height / 2);
+    const rndX = cr.left + 46 + Math.random() * Math.max(1, cr.width - 92);
+    const above = at(rndX, br.top + br.height / 2);
+    const land = at(landX, landY);
+    const mover = (a, b, extra = '') => `translate(${b.x - a.x}px, ${b.y - a.y}px) scale(1)${extra}`;
+
+    const ghost = document.createElement('span');
+    ghost.className = 'drop-ghost';
+    ghost.style.setProperty('--c', color);
+    ghost.style.left = start.x + 'px';
+    ghost.style.top = start.y + 'px';
+    card.appendChild(ghost);
+    card.classList.add('is-dropping');
+    bar.classList.add('is-merging');
+    const svg = $('#mascot');
+    if (svg) { svg.classList.remove('m-grab'); void svg.getBoundingClientRect(); svg.classList.add('m-grab'); }
+
+    const spin = (Math.random() * 46 - 23).toFixed(0);
+    try {
+      ghost.animate([
+        { transform: 'translate(0,0) scale(.25)', opacity: 0, easing: 'ease-out' },
+        { transform: 'translate(0,0) scale(1.1)', opacity: 1, offset: 0.1 },
+        { transform: `translate(${hand.x - start.x}px, ${hand.y - start.y}px) scale(1.3)`, opacity: 1, offset: 0.34, easing: 'cubic-bezier(.35,.05,.5,1)' },
+        { transform: `translate(${above.x - start.x}px, ${above.y - start.y}px) scale(1.05)`, opacity: 1, offset: 0.44, easing: 'cubic-bezier(.4,.02,.75,.55)' },
+        { transform: `translate(${land.x - start.x}px, ${land.y - start.y}px) scale(.9) rotate(${spin}deg)`, opacity: 1 },
+      ], { duration: DROP_FLIGHT, fill: 'forwards' });
+    } catch {}
+
+    window.setTimeout(() => {
+      ghost.remove();
+      card.classList.remove('is-dropping');
+      bar.classList.remove('is-merging');
+      if (svg) svg.classList.remove('m-grab');
+      cubeEl.style.opacity = '';
+      try {
+        cubeEl.animate([
+          { transform: 'translateY(-10px) scale(1.3) rotate(-14deg)', opacity: 0.4 },
+          { transform: 'translateY(0) scale(1) rotate(0deg)', opacity: 1 },
+        ], { duration: 480, easing: 'cubic-bezier(.2,.85,.25,1)' });
+      } catch {}
+    }, DROP_FLIGHT);
+  }
+
   function renderCubeField() {
     const field = $('#cubeField');
     const cubes = cubesFor(cubePeriod());
@@ -1693,9 +1753,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     field.dataset.mode = grid ? 'grid' : 'pile';
 
     const w = field.clientWidth || 600;
-    // the pile is always simulated in the nominal tray (150 px); the tray's own height is
-    // then squeezed to the heap so no empty band is left under the legend
-    const h = 150;
+    const h = field.clientHeight || 150;
     // a month or a year holds more cubes than the tray can show: draw the latest ones
     const cap = pileCapacity(w, h);
     let shown = cubes.length > cap ? cubes.slice(cubes.length - cap) : cubes;
@@ -1708,14 +1766,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       const items = simulatePile(shown, w, h);
       shown = shown.slice(shown.length - items.length);
       pile = items;
-      const top = pile.length ? Math.min(...pile.map((c) => c.y)) : h;
-      const used = Math.max(34, Math.min(h, Math.ceil(h - top) + 4));
-      field.style.height = used + 'px';
-      const shift = h - used;
-      pile.forEach((c) => { c.y = Math.max(0, c.y - shift); });
       lastPilePos = new Map(shown.map((c, i) => [c.id, { x: pile[i].x, y: pile[i].y, r: pile[i].r }]));
     } else {
-      field.style.height = '';
       lastPilePos = new Map();
     }
 
@@ -1726,7 +1778,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }).join('');
 
     // when the heap settles again (a cube pushed it, the tray widened), the cubes that
-    // moved fall into their new place instead of jumping there
+    // moved fall into their new place instead of jumping there — after the new cube has
+    // come down, if one is on its way
+    const landing = pendingDrop && !grid && !reducedMotion() ? DROP_FLIGHT + 120 : 0;
     if (!grid && !reducedMotion()) {
       const els = Array.from(field.children);
       shown.forEach((c, i) => {
@@ -1741,29 +1795,20 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
             { transform: `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${(p.r || 0).toFixed(1)}deg)` },
             { transform: `translate(0, 0) rotate(${pile[i].r.toFixed(1)}deg)` },
           ],
-          { duration: 420, delay: i * 6, easing: 'cubic-bezier(.3,.05,.6,1)' }
+          { duration: 520, delay: landing + i * 14, easing: 'cubic-bezier(.3,.05,.6,1)' }
         );
       });
     }
 
-    // a cube that just arrived falls from the clock
+    // a cube that just arrived: the bar shrinks to one cube, Cuby catches it and lets it
+    // fall down through the card into the tray
     if (pendingDrop) {
       const el = field.querySelector('.cube[data-id="' + pendingDrop + '"]');
-      const clock = $('#clock');
       pendingDrop = null;
-      if (el && clock && !reducedMotion()) {
+      if (el && !reducedMotion()) {
         const t = el.getBoundingClientRect();
-        const from = collapseTopOrigin || (() => { const c = clock.getBoundingClientRect(); return { x: c.left + c.width / 2, y: c.top + c.height / 2 }; })();
-        collapseTopOrigin = null;
-        const dx = from.x - (t.left + t.width / 2);
-        const dy = from.y - (t.top + t.height / 2);
-        el.animate(
-          [
-            { transform: `translate(${dx}px, ${dy}px) scale(2.6) rotate(-30deg)`, opacity: 0.15 },
-            { transform: 'translate(0, 0) scale(1)', opacity: 1 },
-          ],
-          { duration: 800, easing: 'cubic-bezier(.2,.85,.25,1)' }
-        );
+        el.style.opacity = '0';
+        dropCeremony(t.left + t.width / 2, t.top, el);
       }
     }
 
@@ -2093,60 +2138,59 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     ctx.fillStyle = SC.panel; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
     rrPath(ctx, 26, 26, W - 52, H - 52, 22); ctx.fill(); ctx.stroke();
 
-    textAt(ctx, 'cadence', 74, 128, `400 62px ${SERIF_F}`, SC.ink);
-    textAt(ctx, 'one task at a time', 75, 162, `italic 22px ${SERIF_F}`, d.accent);
-    textAt(ctx, String(d.cubes), 68, 372, `700 176px ${SERIF_F}`, SC.ink);
-    textAt(ctx, 'POMODOROS STACKED', 76, 406, `400 16px ${MONO_F}`, SC.muted);
+    /* ---- left column: the brand, the number, the totals ---- */
+    textAt(ctx, 'cadence', 74, 112, `400 58px ${SERIF_F}`, SC.ink);
+    textAt(ctx, 'one task at a time', 76, 144, `italic 22px ${SERIF_F}`, d.accent);
+    textAt(ctx, String(d.cubes), 68, 318, `700 190px ${SERIF_F}`, SC.ink);
+    textAt(ctx, 'POMODOROS STACKED', 78, 354, `400 16px ${MONO_F}`, SC.muted);
+    textAt(ctx, `${d.hours} h of focus · ${d.best}-day best streak`, 78, 416, `400 30px ${SERIF_F}`, SC.ink);
+    textAt(ctx, `${d.won.length} of ${d.total} trophies collected`, 78, 456, `400 17px ${MONO_F}`, SC.muted);
 
-    const stats = [[d.hours + ' h', 'OF FOCUS'], [String(d.best), 'BEST STREAK (DAYS)'], [d.since, 'COLLECTING SINCE']];
-    const colX = [76, 300, 560];
-    stats.forEach(([v, l], i) => {
-      textAt(ctx, v, colX[i], 482, `400 30px ${SERIF_F}`, SC.ink);
-      textAt(ctx, l, colX[i], 506, `400 13px ${MONO_F}`, SC.muted);
-    });
+    textAt(ctx, 'GET CADENCE', 78, 550, `600 18px ${MONO_F}`, SC.ink);
+    textAt(ctx, 'happytodev.github.io/cadence · ' + d.date, 78, 580, `400 16px ${MONO_F}`, SC.muted);
 
-    const RX = 1118;   // right edge of the content: the card has a 26px frame + padding
+    /* ---- right column: who, since when, rank, the drawing being collected ---- */
+    const cx = 908;
+    const RX = 1108;
+    textAt(ctx, d.name || 'anonymous', cx, 106, `400 34px ${SERIF_F}`, SC.ink, 'center');
+    textAt(ctx, 'COLLECTING SINCE ' + d.since, cx, 132, `400 13px ${MONO_F}`, SC.muted, 'center');
 
-    textAt(ctx, `${d.won.length} of ${d.total} trophies collected`, RX, 92, `400 16px ${MONO_F}`, SC.muted, 'right');
-
-    const rack = rackItems(d);
-    const baseY = 372, gap = 40;
-    ctx.font = `400 15px ${MONO_F}`;
-    const blocks = rack.map((it) => {
-      const cell = fitCell(it.t, 150, 190);
-      const label = it.filled >= trophyCells(it.t) ? trophyCells(it.t) + ' cubes' : it.filled + '/' + trophyCells(it.t) + ' cubes';
-      const w = Math.max(artW(it.t, cell), ctx.measureText(it.t.name).width, ctx.measureText(label).width);
-      return { it, cell, label, w };
-    });
-    let rx = RX - blocks.reduce((n, b) => n + b.w + gap, -gap);
-    blocks.forEach((b) => {
-      const it = b.it;
-      drawArt(ctx, it.t, rx, baseY - artH(it.t, b.cell), b.cell, it.filled);
-      const cx = rx + artW(it.t, b.cell) / 2;
-      textAt(ctx, it.t.name, cx, baseY + 28, `400 16px ${MONO_F}`, SC.ink, 'center');
-      textAt(ctx, b.label, cx, baseY + 50, `400 14px ${MONO_F}`, SC.muted, 'center');
-      rx += b.w + gap;
-    });
-
-    if (d.quest) {
-      const barX = RX - 468, barY = 152, barW = 468;
-      textAt(ctx, 'COLLECTING ' + d.quest.name.toUpperCase(), barX, barY - 16, `400 14px ${MONO_F}`, SC.muted);
-      ctx.fillStyle = '#ece5d8'; rrPath(ctx, barX, barY, barW, 8, 4); ctx.fill();
-      ctx.fillStyle = d.accent; rrPath(ctx, barX, barY, Math.max(4, Math.round(barW * d.questFilled / trophyCells(d.quest))), 8, 4); ctx.fill();
-      textAt(ctx, `${d.questFilled}/${trophyCells(d.quest)} cubes`, barX + barW, barY - 16, `400 14px ${MONO_F}`, SC.muted, 'right');
+    if (avatarImg && avatarImg.complete && avatarImg.naturalWidth) {
+      drawAvatar(ctx, avatarImg, cx, 190, 36);
+    } else {
+      ctx.beginPath(); ctx.arc(cx, 190, 36, 0, Math.PI * 2);
+      ctx.fillStyle = SC.paper; ctx.fill(); ctx.strokeStyle = SC.line; ctx.lineWidth = 2; ctx.stroke();
+      const initial = (d.name || 'C').trim().slice(0, 1).toUpperCase();
+      textAt(ctx, initial, cx, 190 + 12, `400 34px ${SERIF_F}`, SC.muted, 'center');
     }
 
-    // optional signature: the nickname sits under the tagline, the avatar by the date
-    if (d.name) textAt(ctx, d.name, 76, 200, `400 24px ${SERIF_F}`, SC.ink);
+    textAt(ctx, d.rank ? 'CADENCER #' + d.rank : '#Cadencers', cx, 254, `400 20px ${MONO_F}`, SC.ink, 'center');
 
-    // a published scorecard carries its link as a QR code in the bottom-right corner
-    const QR_SIZE = 140;
-    const hasQr = !!(d.cardUrl && drawQr(ctx, d.cardUrl, RX - QR_SIZE, 448, QR_SIZE));
+    const boxW = 392, boxH = 206, boxX = cx - boxW / 2, boxY = 274;
+    ctx.fillStyle = SC.paper; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
+    rrPath(ctx, boxX, boxY, boxW, boxH, 14); ctx.fill(); ctx.stroke();
+    textAt(ctx, 'CURRENTLY COLLECTING', cx, boxY + 30, `400 12px ${MONO_F}`, SC.muted, 'center');
 
-    textAt(ctx, d.rank ? '#Cadencers · Cadencer #' + d.rank : '#Cadencers', 76, 556, `400 20px ${MONO_F}`, SC.ink);
-    textAt(ctx, 'happytodev.github.io/cadence', 560, 556, `400 19px ${MONO_F}`, SC.muted, 'center');
-    textAt(ctx, d.date, hasQr ? RX - QR_SIZE - 76 : (avatarImg ? RX - 76 : RX), 556, `400 19px ${MONO_F}`, SC.muted, 'right');
-    drawAvatar(ctx, avatarImg, hasQr ? RX - QR_SIZE - 42 : RX - 28, 536, 26);
+    const shown = d.quest || (d.won.length ? d.won[d.won.length - 1] : null);
+    if (shown) {
+      const filled = d.quest ? d.questFilled : trophyCells(shown);
+      const cells = trophyCells(shown);
+      textAt(ctx, shown.name, cx, boxY + 66, `400 32px ${SERIF_F}`, SC.ink, 'center');
+      const cell = fitCell(shown, boxW - 120, 84);
+      const aw = artW(shown, cell), ah = artH(shown, cell);
+      drawArt(ctx, shown, cx - aw / 2, boxY + 78 + (84 - ah) / 2, cell, filled);
+      const barW = 190, barX = cx - barW / 2, barY = boxY + 172;
+      ctx.fillStyle = '#ece5d8'; rrPath(ctx, barX, barY, barW, 7, 3.5); ctx.fill();
+      ctx.fillStyle = d.accent; rrPath(ctx, barX, barY, Math.max(4, Math.round(barW * Math.min(1, filled / cells))), 7, 3.5); ctx.fill();
+      textAt(ctx, filled + ' / ' + cells + ' cubes', cx, boxY + 197, `400 13px ${MONO_F}`, SC.muted, 'center');
+    } else {
+      textAt(ctx, 'nothing pinned yet', cx, boxY + 118, `400 20px ${SERIF_F}`, SC.muted, 'center');
+    }
+
+    /* the QR sits centred under the box, its own block */
+    const QR = 108;
+    if (d.cardUrl) drawQr(ctx, d.cardUrl, cx - QR / 2, 488, QR);
+    else textAt(ctx, '#Cadencers', cx, 552, `400 18px ${MONO_F}`, SC.muted, 'center');
     return c.toDataURL('image/png');
   }
 
@@ -3245,7 +3289,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v50';
+  const APP_VERSION = 'v51';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
