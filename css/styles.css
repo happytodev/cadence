@@ -738,3 +738,6 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .time-picked { margin: 8px 0 2px; font-family: var(--mono); font-size: 11px; color: var(--accent); }
 .time-picked[hidden] { display: none; }
 .mascot-wrap { margin: -4px 0 -6px 0; }
+
+/* task row: planned (stepper) + what is already done / over */
+.task-spent { font-family: var(--mono); font-size: 10px; color: var(--muted); }

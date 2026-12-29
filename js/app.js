@@ -1378,6 +1378,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
             <span class="task-est">
               <button class="est-btn" type="button" data-act="dec" aria-label="Fewer pomodoros">−</button>
               <span>${t.estimate} × ${S.settings.focus} min</span>
+              ${(t.spent || 0) > 0 ? `<span class="task-spent" title="Pomodoros finished on this task inside its plan">${t.spent} done</span>` : ''}
               ${t.over ? `<span class="task-over" title="Pomodoros spent on this task beyond its plan">+${t.over} over plan</span>` : ''}
               <button class="est-btn" type="button" data-act="inc" aria-label="More pomodoros">+</button>
             </span>
@@ -3139,7 +3140,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v43';
+  const APP_VERSION = 'v44';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
