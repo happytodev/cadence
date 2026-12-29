@@ -2222,6 +2222,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     drawBuddy(ctx, 54, 34, 96);
     textAt(ctx, 'cadence', 168, 112, `400 78px ${SERIF_F}`, SC.ink);
     textAt(ctx, 'one task at a time', 170, 146, `italic 24px ${SERIF_F}`, d.accent);
+    // the figures below are centred on the block (Cuby + cadence)
+    ctx.font = `400 78px ${SERIF_F}`;
+    const brandEnd = 168 + ctx.measureText('cadence').width;
+    const colCx = Math.round((54 + brandEnd) / 2);
+    const colW = brandEnd - 54;
 
     /* ---- top centre: the QR of the published card ---- */
     const QR = 150, qx = Math.round(W / 2 - QR / 2), qy = 40;
@@ -2234,23 +2239,28 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
 
     /* ---- left column: the number, the figures, the footer ---- */
-    textAt(ctx, String(d.cubes), 62, 318, `700 176px ${SERIF_F}`, d.accent);
-    textAt(ctx, 'CUBES STACKED', 72, 372, `400 16px ${MONO_F}`, SC.muted);
+    textAt(ctx, String(d.cubes), colCx, 318, `700 176px ${SERIF_F}`, d.accent, 'center');
+    textAt(ctx, 'CUBES STACKED', colCx, 372, `400 16px ${MONO_F}`, SC.muted, 'center');
     ctx.font = `400 31px ${SERIF_F}`;
     const head = d.hours + ' h';
     const rest1 = ' of focus · ';
     const days = d.best + '-day';
     const rest2 = ' best streak';
-    let px = 72;
-    [[head, d.accent], [rest1, SC.ink], [days, d.accent], [rest2, SC.ink]].forEach(([s, col]) => {
+    const segs = [[head, d.accent], [rest1, SC.ink], [days, d.accent], [rest2, SC.ink]];
+    const lineW = segs.reduce((n, s) => n + ctx.measureText(s[0]).width, 0);
+    // centred too when it fits the column, left-aligned otherwise (a long streak line)
+    let px = lineW <= colW ? Math.round(colCx - lineW / 2) : 72;
+    segs.forEach(([s, col]) => {
       textAt(ctx, s, px, 428, `400 31px ${SERIF_F}`, col);
       px += ctx.measureText(s).width;
     });
     ctx.font = `400 17px ${MONO_F}`;
     const wonTxt = d.won.length + ' of ' + d.total;
-    textAt(ctx, wonTxt, 72, 470, `400 17px ${MONO_F}`, d.accent);
-    const wonW = ctx.measureText(wonTxt).width;
-    textAt(ctx, ' trophies collected', 72 + wonW, 470, `400 17px ${MONO_F}`, SC.muted);
+    const restTxt = ' trophies collected';
+    const wonAll = wonTxt + restTxt;
+    const wonX = Math.round(colCx - ctx.measureText(wonAll).width / 2);
+    textAt(ctx, wonTxt, wonX, 470, `400 17px ${MONO_F}`, d.accent);
+    textAt(ctx, restTxt, wonX + ctx.measureText(wonTxt).width, 470, `400 17px ${MONO_F}`, SC.muted);
     textAt(ctx, 'GET CADENCE', 72, 556, `600 18px ${MONO_F}`, d.accent);
     textAt(ctx, 'happytodev.github.io/cadence · ' + d.date, 72, 584, `400 16px ${MONO_F}`, SC.muted);
 
@@ -3457,7 +3467,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v64';
+  const APP_VERSION = 'v65';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
