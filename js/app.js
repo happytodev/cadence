@@ -1374,7 +1374,10 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       return `
         <li class="task${t.done ? ' is-done' : ''}${t.id === S.activeTaskId ? ' is-active' : ''}" data-id="${t.id}">
           <button class="task-check" type="button" aria-label="${t.done ? 'Mark not done' : 'Mark done'}">${t.done ? '✓' : ''}</button>
-          <button class="task-title" type="button" title="Use this task">${escapeHtml(t.title)}</button>
+          ${t.id === renamingId
+            ? `<input class="task-rename" type="text" value="${escapeHtml(t.title)}" maxlength="120" aria-label="Rename task">`
+            : `<button class="task-title" type="button" title="Use this task (double-click to rename)">${escapeHtml(t.title)}</button>
+          <button class="task-edit" type="button" aria-label="Rename ${escapeHtml(t.title)}" title="Rename">✎</button>`}
           <span class="task-meta">
             <span class="task-est">
               <button class="est-btn" type="button" data-act="dec" aria-label="Fewer pomodoros">−</button>
@@ -2474,6 +2477,47 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
   });
 
+  let renamingId = null;
+
+  function renameTask(li, id) {
+    const task = S.tasks.find((t) => t.id === id);
+    if (!task) return;
+    renamingId = id;
+    panelsDirty = true;
+    render();
+    const grab = () => {
+      const inp = document.querySelector('#taskList .task-rename, #taskDone .task-rename');
+      if (inp && document.activeElement !== inp) { inp.focus(); inp.select(); }
+      return !!inp;
+    };
+    if (!grab()) window.setTimeout(grab, 40);
+  }
+
+  function commitRename(keep, fallback) {
+    const inp = document.querySelector('#taskList .task-rename, #taskDone .task-rename');
+    const id = renamingId;
+    const v = inp ? inp.value.trim() : '';
+    if (!inp && fallback !== undefined) { renamingId = null; return; }
+    if (id != null && keep) {
+      const task = S.tasks.find((t) => t.id === id);
+      if (task && v && v !== task.title) {
+        task.title = v;
+        task.updatedAt = Date.now();
+      }
+    }
+    renamingId = null;
+    save();
+    panelsDirty = true;
+    render();
+  }
+
+  function onTaskDblClick(e) {
+    const li = e.target.closest('.task');
+    if (!li || !e.target.closest('.task-title')) return;
+    e.preventDefault();
+    renameTask(li, Number(li.dataset.id));
+  }
+
   /* the task list handlers work on both lists: the open ones and the Done group */
   function onTaskClick(e) {
     const li = e.target.closest('.task');
@@ -2488,6 +2532,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       if (task.done && S.activeTaskId === id) {
         switchFocusTask((S.tasks.find((t) => !t.done && t.id !== id) || S.tasks.find((t) => !t.done) || {}).id || null);
       }
+    } else if (e.target.closest('.task-edit')) {
+      renameTask(li, id);
+      return;
     } else if (e.target.closest('.task-title')) {
       switchFocusTask(id);
     } else if (e.target.closest('.est-btn')) {
@@ -2510,6 +2557,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   function onTaskProjectChange(e) {
+    if (e.target.closest('.task-rename')) { commitRename(true); return; }
     const sel = e.target.closest('.task-project');
     if (!sel) return;
     const li = sel.closest('.task');
@@ -2524,6 +2572,16 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const list = $(sel);
     if (!list) return;
     list.addEventListener('click', onTaskClick);
+    list.addEventListener('dblclick', onTaskDblClick);
+    list.addEventListener('keydown', (e) => {
+      if (!e.target.closest('.task-rename')) return;
+      if (e.key === 'Enter') { e.preventDefault(); commitRename(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); commitRename(false); }
+    });
+    list.addEventListener('focusout', (e) => {
+      if (!e.target.closest('.task-rename') || renamingId == null) return;
+      commitRename(true);
+    });
     list.addEventListener('change', onTaskProjectChange);
   });
 
@@ -3148,7 +3206,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v46';
+  const APP_VERSION = 'v47';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);

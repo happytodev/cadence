@@ -775,3 +775,12 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .task-project { margin-left: auto; }
 .task-spent { font-family: var(--mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase;
   color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
+
+/* task rename: a pencil appears on hover / focus, the field takes the title's place */
+.task-edit { background: none; border: 0; padding: 0 2px; font-size: 12px; line-height: 1; color: var(--muted);
+  cursor: pointer; opacity: 0; transition: opacity .12s; flex: 0 0 auto; }
+.task:hover .task-edit, .task-edit:focus-visible { opacity: 1; }
+@media (hover: none) { .task-edit { opacity: .7; } }
+.task-rename { flex: 1 1 160px; min-width: 0; font: inherit; color: var(--ink); padding: 3px 6px;
+  border: 1px solid var(--accent); border-radius: 6px; background: transparent; }
+.task-rename:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); }
