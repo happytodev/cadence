@@ -2893,7 +2893,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const st = $('#syncState');
     if (cfg) {
       if ($('#syncCode')) $('#syncCode').value = cfg.code.replace(/(.{4})(?=.)/g, '$1-');
-      if (st) st.textContent = 'Connected · last sync ' + (cfg.lastSync ? new Date(cfg.lastSync).toLocaleTimeString() : 'never');
+      if (st) st.textContent = 'Connected · ' + cfg.code.replace(/(.{4})(?=.)/g, '$1-') + ' · last sync ' + (cfg.lastSync ? new Date(cfg.lastSync).toLocaleTimeString() : 'never');
     }
   }
 
@@ -2984,6 +2984,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   if ($('#syncCreate')) {
     $('#syncCreate').addEventListener('click', () => {
+      const empty = !S.sessions.length && !S.tasks.length;
+      if (empty && !window.confirm('This device has no data yet. “Create code” starts a brand new vault: if your data is on another device, cancel and use Join with that device\'s code.')) return;
       const code = randomSyncCode();
       if ($('#syncCode')) $('#syncCode').value = code;
       connectSync(code, ($('#syncPass') || {}).value || '', true);
@@ -2998,7 +3000,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v39';
+  const APP_VERSION = 'v40';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
