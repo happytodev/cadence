@@ -722,7 +722,8 @@ details.trophies[open] > summary .chev { transform: rotate(90deg); }
 .trophies-title { min-width: 0; }
 .quest-line { display: block; margin-top: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
 .quest-line:empty { display: none; }
-.quest-card { pointer-events: none; flex: 0 0 auto; width: 150px; max-height: 110px; overflow: hidden; transform: scale(.68); transform-origin: center; }
+.quest-card { pointer-events: none; flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
+  width: auto; max-height: none; overflow: visible; }
 .quest-card:empty { display: none; }
 .quest-card .trophy-card { margin: 0; box-shadow: none; }
 @media (max-width: 640px) { .quest-card { display: none; } }

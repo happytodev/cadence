@@ -1519,6 +1519,25 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     renderTrophies();
   }
 
+  /* the little drawing shown in the collapsible header while a quest is on: its own cell
+     size, computed to fit the preview box, so a tall drawing is never cropped */
+  function questPreview(t) {
+    const need = trophyCells(t);
+    const filled = filledOf(t);
+    const cols = t.art[0].length, rows = t.art.length;
+    const boxW = 150, boxH = 92;
+    const cell = Math.min(13, Math.floor(Math.min(boxW / (cols + (cols - 1) / 8), boxH / (rows + (rows - 1) / 8)) * 100) / 100);
+    const gap = Math.max(0.3, Math.round(cell / 14 * 100) / 100), rad = cell >= 6 ? 2 : 0;
+    let idx = 0;
+    const cells = t.art.map((row) => [...row].map((ch) => {
+      if (ch === '.') return '<span class="px is-void"></span>';
+      const pid = t.map[ch];
+      const on = idx++ < filled;
+      return `<span class="px${on ? '' : ' is-empty'}" style="--c:${palColor(pid)}"></span>`;
+    }).join('')).join('');
+    return `<div class="trophy-art quest-preview" style="--cols:${cols};--cell:${cell}px;--gap:${gap}px;--rad:${rad}px" role="img" aria-label="${escapeHtml(t.name)} — ${filled} of ${need} cubes">${cells}</div>`;
+  }
+
   function trophyCard(t) {
     const need = trophyCells(t);
     const filled = filledOf(t);
@@ -1589,7 +1608,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const card = $('#questCard');
     if (card) {
       const usable = quest && filledOf(quest) < trophyCells(quest);
-      card.innerHTML = usable ? trophyCard(quest) : '';
+      card.innerHTML = usable ? questPreview(quest) : '';
     }
   }
 
@@ -3368,7 +3387,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v57';
+  const APP_VERSION = 'v58';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
