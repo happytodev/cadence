@@ -39,6 +39,14 @@ html[data-theme="light"][data-accent="violet"] { --accent: #5b21b6; --accent-ink
 html[data-theme="dark"][data-accent="brick"]   { --accent: #f0a48c; --accent-ink: #2a140c; --accent-soft: #3a2a22; }
 html[data-theme="dark"][data-accent="forest"]  { --accent: #8fd3b6; --accent-ink: #06231a; --accent-soft: #1f332b; }
 html[data-theme="dark"][data-accent="violet"]  { --accent: #b9a2ff; --accent-ink: #1c1140; --accent-soft: #2c2543; }
+html[data-theme="light"][data-accent="ocean"]  { --accent: #1d5fa8; --accent-ink: #f3f8ff; --accent-soft: #d6e6f7; }
+html[data-theme="light"][data-accent="teal"]   { --accent: #0f6b6b; --accent-ink: #f0fbfa; --accent-soft: #cfeae8; }
+html[data-theme="light"][data-accent="ochre"]  { --accent: #8a5a10; --accent-ink: #fff8ec; --accent-soft: #f2e2c4; }
+html[data-theme="light"][data-accent="rose"]   { --accent: #a12c58; --accent-ink: #fff3f7; --accent-soft: #f4d6e1; }
+html[data-theme="dark"][data-accent="ocean"]   { --accent: #8fc4ff; --accent-ink: #0b2135; --accent-soft: #1c2f42; }
+html[data-theme="dark"][data-accent="teal"]    { --accent: #7fd6cf; --accent-ink: #04231f; --accent-soft: #173a35; }
+html[data-theme="dark"][data-accent="ochre"]   { --accent: #f0c377; --accent-ink: #2a1c05; --accent-soft: #3a2f1c; }
+html[data-theme="dark"][data-accent="rose"]    { --accent: #f3a0c0; --accent-ink: #2c0c1a; --accent-soft: #3a2230; }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -77,6 +85,10 @@ kbd {
 .accent-swatch[data-accent="brick"]  { background: #a63d28; }
 .accent-swatch[data-accent="forest"] { background: #1f5c48; }
 .accent-swatch[data-accent="violet"] { background: #5b21b6; }
+.accent-swatch[data-accent="ocean"]  { background: #1d5fa8; }
+.accent-swatch[data-accent="teal"]   { background: #0f6b6b; }
+.accent-swatch[data-accent="ochre"]  { background: #8a5a10; }
+.accent-swatch[data-accent="rose"]   { background: #a12c58; }
 .accent-swatch.is-on { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* --- header --- */
@@ -216,6 +228,7 @@ kbd {
 /* every card title looks like “Hall of fame”: the same bold sans heading */
 .tasks-head h2, .stats h2, .settings h2, .cubes h2, .sheet h2, .trophies-head h2 {
   margin: 0; font-family: var(--sans); font-weight: 700; font-size: 1.5em; letter-spacing: -.01em;
+  color: var(--accent);
 }
 .task-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .task-form input#taskProjectNew { flex: 1 1 100%; }
