@@ -1402,10 +1402,12 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const bank = Math.min(liveMs, focusMs);
     const part = left > 0 && bank > 0 ? Math.min(1, bank / focusMs) : 0;
 
-    // at most 12 pips: the figures in the text already carry the exact counts
-    const nSpent = Math.min(spent, 8);
-    const nOver = Math.min(over, 4);
-    const nLeft = Math.min(left, Math.max(2, 12 - nSpent - nOver));
+    // the pips follow the figures, in that order: spent, left, over — up to 12 of them,
+    // so "11 of 11 done +1 over plan" really shows 11 green pips and 1 over-plan pip
+    const BUDGET = 12;
+    const nSpent = Math.min(spent, BUDGET);
+    const nLeft = Math.min(left, BUDGET - nSpent);
+    const nOver = Math.min(over, BUDGET - nSpent - nLeft);
 
     const pips = [];
     for (let i = 0; i < nSpent; i++) pips.push('<b></b>');
@@ -2200,6 +2202,13 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
   }
 
+  /* the accent of the app, used as rgba tint on the canvas (no color-mix here) */
+  function accentTint(hex, alpha) {
+    const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(hex || '').trim());
+    if (!m) return 'rgba(81,58,185,' + alpha + ')';
+    return 'rgba(' + parseInt(m[1], 16) + ',' + parseInt(m[2], 16) + ',' + parseInt(m[3], 16) + ',' + alpha + ')';
+  }
+
   function drawScorecardLandscape(d) {
     const W = 1200, H = 630;
     const c = document.createElement('canvas'); c.width = W; c.height = H;
@@ -2209,59 +2218,79 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     ctx.fillStyle = SC.panel; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
     rrPath(ctx, 26, 26, W - 52, H - 52, 22); ctx.fill(); ctx.stroke();
 
-    /* ---- left column: the brand, the number, the totals ---- */
-    textAt(ctx, 'cadence', 74, 112, `400 58px ${SERIF_F}`, SC.ink);
-    textAt(ctx, 'one task at a time', 76, 144, `italic 22px ${SERIF_F}`, d.accent);
-    textAt(ctx, String(d.cubes), 68, 318, `700 190px ${SERIF_F}`, SC.ink);
-    textAt(ctx, 'POMODOROS STACKED', 78, 354, `400 16px ${MONO_F}`, SC.muted);
-    textAt(ctx, `${d.hours} h of focus · ${d.best}-day best streak`, 78, 416, `400 30px ${SERIF_F}`, SC.ink);
-    textAt(ctx, `${d.won.length} of ${d.total} trophies collected`, 78, 456, `400 17px ${MONO_F}`, SC.muted);
+    /* ---- top left: brand, tagline, Cuby ---- */
+    textAt(ctx, 'cadence', 56, 116, `400 82px ${SERIF_F}`, SC.ink);
+    textAt(ctx, 'one task at a time', 58, 152, `italic 25px ${SERIF_F}`, d.accent);
+    drawBuddy(ctx, 398, 30, 104);
 
-    textAt(ctx, 'GET CADENCE', 78, 550, `600 18px ${MONO_F}`, SC.ink);
-    textAt(ctx, 'happytodev.github.io/cadence · ' + d.date, 78, 580, `400 16px ${MONO_F}`, SC.muted);
-
-    /* ---- right column: who, since when, rank, the drawing being collected ---- */
-    const cx = 908;
-    const RX = 1108;
-    textAt(ctx, d.name || 'anonymous', cx, 106, `400 34px ${SERIF_F}`, SC.ink, 'center');
-    textAt(ctx, 'COLLECTING SINCE ' + d.since, cx, 132, `400 13px ${MONO_F}`, SC.muted, 'center');
-
-    if (avatarImg && avatarImg.complete && avatarImg.naturalWidth) {
-      drawAvatar(ctx, avatarImg, cx, 190, 36);
+    /* ---- top centre: the QR of the published card ---- */
+    const QR = 150, qx = Math.round(W / 2 - QR / 2), qy = 40;
+    if (d.cardUrl) {
+      drawQr(ctx, d.cardUrl, qx, qy, QR);
     } else {
-      ctx.beginPath(); ctx.arc(cx, 190, 36, 0, Math.PI * 2);
-      ctx.fillStyle = SC.paper; ctx.fill(); ctx.strokeStyle = SC.line; ctx.lineWidth = 2; ctx.stroke();
-      const initial = (d.name || 'C').trim().slice(0, 1).toUpperCase();
-      textAt(ctx, initial, cx, 190 + 12, `400 34px ${SERIF_F}`, SC.muted, 'center');
+      ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
+      rrPath(ctx, qx, qy, QR, QR, 12); ctx.stroke();
+      textAt(ctx, '#Cadencers', W / 2, qy + QR / 2 + 6, `400 18px ${MONO_F}`, SC.muted, 'center');
     }
+    textAt(ctx, 'scan to open Cadence', W / 2, qy + QR + 26, `400 11px ${MONO_F}`, SC.muted, 'center');
 
-    textAt(ctx, d.rank ? 'CADENCER #' + d.rank : '#Cadencers', cx, 254, `400 20px ${MONO_F}`, SC.ink, 'center');
+    /* ---- left column: the number, the figures, the footer ---- */
+    textAt(ctx, String(d.cubes), 62, 330, `700 190px ${SERIF_F}`, d.accent);
+    textAt(ctx, 'POMODOROS STACKED', 72, 366, `400 16px ${MONO_F}`, SC.muted);
+    ctx.font = `400 31px ${SERIF_F}`;
+    const head = d.hours + ' h';
+    const rest1 = ' of focus · ';
+    const days = d.best + '-day';
+    const rest2 = ' best streak';
+    let px = 72;
+    [[head, d.accent], [rest1, SC.ink], [days, d.accent], [rest2, SC.ink]].forEach(([s, col]) => {
+      textAt(ctx, s, px, 428, `400 31px ${SERIF_F}`, col);
+      px += ctx.measureText(s).width;
+    });
+    ctx.font = `400 17px ${MONO_F}`;
+    const wonTxt = d.won.length + ' of ' + d.total;
+    textAt(ctx, wonTxt, 72, 470, `400 17px ${MONO_F}`, d.accent);
+    const wonW = ctx.measureText(wonTxt).width;
+    textAt(ctx, ' trophies collected', 72 + wonW, 470, `400 17px ${MONO_F}`, SC.muted);
+    textAt(ctx, 'GET CADENCE', 72, 556, `600 18px ${MONO_F}`, d.accent);
+    textAt(ctx, 'happytodev.github.io/cadence · ' + d.date, 72, 584, `400 16px ${MONO_F}`, SC.muted);
 
-    const boxW = 392, boxH = 206, boxX = cx - boxW / 2, boxY = 274;
-    ctx.fillStyle = SC.paper; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
-    rrPath(ctx, boxX, boxY, boxW, boxH, 14); ctx.fill(); ctx.stroke();
-    textAt(ctx, 'CURRENTLY COLLECTING', cx, boxY + 30, `400 12px ${MONO_F}`, SC.muted, 'center');
+    /* ---- right column: who, rank, the drawing being collected ---- */
+    const cx = 929;
+    textAt(ctx, d.name || 'anonymous', cx, 84, `400 34px ${SERIF_F}`, SC.ink, 'center');
+    textAt(ctx, 'COLLECTING SINCE ' + d.since, cx, 112, `400 12px ${MONO_F}`, SC.muted, 'center');
+    if (avatarImg && avatarImg.complete && avatarImg.naturalWidth) {
+      drawAvatar(ctx, avatarImg, cx, 168, 36);
+    } else {
+      ctx.beginPath(); ctx.arc(cx, 168, 36, 0, Math.PI * 2);
+      ctx.fillStyle = SC.paper; ctx.fill(); ctx.strokeStyle = SC.line; ctx.lineWidth = 2; ctx.stroke();
+      textAt(ctx, (d.name || 'C').trim().slice(0, 1).toUpperCase(), cx, 180, `400 34px ${SERIF_F}`, SC.muted, 'center');
+    }
+    ctx.beginPath(); ctx.arc(cx, 168, 41, 0, Math.PI * 2);
+    ctx.strokeStyle = accentTint(d.accent, 0.3); ctx.lineWidth = 3; ctx.stroke();
+    textAt(ctx, d.rank ? 'CADENCER #' + d.rank : '#Cadencers', cx, 238, `400 20px ${MONO_F}`, d.accent, 'center');
+
+    const boxW = 430, boxH = 320, boxX = cx - boxW / 2, boxY = 252;
+    ctx.fillStyle = accentTint(d.accent, 0.06);
+    ctx.strokeStyle = accentTint(d.accent, 0.35); ctx.lineWidth = 1;
+    rrPath(ctx, boxX, boxY, boxW, boxH, 18); ctx.fill(); ctx.stroke();
+    textAt(ctx, 'CURRENTLY COLLECTING', cx, boxY + 32, `400 12px ${MONO_F}`, SC.muted, 'center');
 
     const shown = d.quest || (d.won.length ? d.won[d.won.length - 1] : null);
     if (shown) {
       const filled = d.quest ? d.questFilled : trophyCells(shown);
       const cells = trophyCells(shown);
-      textAt(ctx, shown.name, cx, boxY + 66, `400 32px ${SERIF_F}`, SC.ink, 'center');
-      const cell = fitCell(shown, boxW - 120, 84);
+      textAt(ctx, shown.name, cx, boxY + 74, `400 34px ${SERIF_F}`, SC.ink, 'center');
+      const cell = fitCell(shown, 250, 150);
       const aw = artW(shown, cell), ah = artH(shown, cell);
-      drawArt(ctx, shown, cx - aw / 2, boxY + 78 + (84 - ah) / 2, cell, filled);
-      const barW = 190, barX = cx - barW / 2, barY = boxY + 172;
-      ctx.fillStyle = '#ece5d8'; rrPath(ctx, barX, barY, barW, 7, 3.5); ctx.fill();
-      ctx.fillStyle = d.accent; rrPath(ctx, barX, barY, Math.max(4, Math.round(barW * Math.min(1, filled / cells))), 7, 3.5); ctx.fill();
-      textAt(ctx, filled + ' / ' + cells + ' cubes', cx, boxY + 197, `400 13px ${MONO_F}`, SC.muted, 'center');
+      drawArt(ctx, shown, Math.round(cx - aw / 2), Math.round(boxY + 92 + (162 - ah) / 2), cell, filled);
+      const barW = 280, barX = cx - barW / 2, barY = boxY + 264;
+      ctx.fillStyle = accentTint(d.accent, 0.16); rrPath(ctx, barX, barY, barW, 9, 4.5); ctx.fill();
+      ctx.fillStyle = d.accent; rrPath(ctx, barX, barY, Math.max(6, Math.round(barW * Math.min(1, filled / cells))), 9, 4.5); ctx.fill();
+      textAt(ctx, filled + ' / ' + cells + ' cubes', cx, boxY + 296, `400 14px ${MONO_F}`, SC.muted, 'center');
     } else {
-      textAt(ctx, 'nothing pinned yet', cx, boxY + 118, `400 20px ${SERIF_F}`, SC.muted, 'center');
+      textAt(ctx, 'nothing pinned yet', cx, boxY + 200, `400 20px ${SERIF_F}`, SC.muted, 'center');
     }
-
-    /* the QR sits centred under the box, its own block */
-    const QR = 108;
-    if (d.cardUrl) drawQr(ctx, d.cardUrl, cx - QR / 2, 488, QR);
-    else textAt(ctx, '#Cadencers', cx, 552, `400 18px ${MONO_F}`, SC.muted, 'center');
     return c.toDataURL('image/png');
   }
 
@@ -2275,15 +2304,28 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     rrPath(ctx, 40, 40, W - 80, H - 80, 30); ctx.fill(); ctx.stroke();
     const cx = W / 2;
 
-    /* brand, the number, the two lines — same pedigree as the landscape card */
-    textAt(ctx, 'cadence', cx, 220, `400 100px ${SERIF_F}`, SC.ink, 'center');
-    textAt(ctx, 'one task at a time', cx, 272, `italic 36px ${SERIF_F}`, d.accent, 'center');
-    textAt(ctx, String(d.cubes), cx, 648, `700 360px ${SERIF_F}`, SC.ink, 'center');
+    /* brand with Cuby beside it, the number in the accent, the two lines */
+    ctx.font = `400 104px ${SERIF_F}`;
+    const bw = ctx.measureText('cadence').width;
+    const brandX = Math.round(cx - (bw + 96) / 2);
+    textAt(ctx, 'cadence', brandX, 226, `400 104px ${SERIF_F}`, SC.ink);
+    drawBuddy(ctx, brandX + bw + 10, 118, 96);
+    textAt(ctx, 'one task at a time', cx, 280, `italic 36px ${SERIF_F}`, d.accent, 'center');
+    textAt(ctx, String(d.cubes), cx, 648, `700 360px ${SERIF_F}`, d.accent, 'center');
     textAt(ctx, 'POMODOROS STACKED', cx, 700, `400 26px ${MONO_F}`, SC.muted, 'center');
-    textAt(ctx, `${d.hours} h of focus · ${d.best}-day best streak`, cx, 778, `400 44px ${SERIF_F}`, SC.ink, 'center');
-    textAt(ctx, `${d.won.length} of ${d.total} trophies collected`, cx, 824, `400 26px ${MONO_F}`, SC.muted, 'center');
 
-    /* who: name, since when, avatar, rank */
+    ctx.font = `400 44px ${SERIF_F}`;
+    const segs = [[d.hours + ' h', d.accent], [' of focus · ', SC.ink], [d.best + '-day', d.accent], [' best streak', SC.ink]];
+    const totalW = segs.reduce((n, s) => n + ctx.measureText(s[0]).width, 0);
+    let px = cx - totalW / 2;
+    segs.forEach(([s, col]) => { textAt(ctx, s, px, 778, `400 44px ${SERIF_F}`, col); px += ctx.measureText(s).width; });
+    ctx.font = `400 26px ${MONO_F}`;
+    const won = d.won.length + ' of ' + d.total;
+    const wonW = ctx.measureText(won + ' trophies collected').width;
+    textAt(ctx, won, cx - wonW / 2, 826, `400 26px ${MONO_F}`, d.accent);
+    textAt(ctx, ' trophies collected', cx - wonW / 2 + ctx.measureText(won).width, 826, `400 26px ${MONO_F}`, SC.muted);
+
+    /* who */
     textAt(ctx, d.name || 'anonymous', cx, 916, `400 54px ${SERIF_F}`, SC.ink, 'center');
     textAt(ctx, 'COLLECTING SINCE ' + d.since, cx, 956, `400 21px ${MONO_F}`, SC.muted, 'center');
     if (avatarImg && avatarImg.complete && avatarImg.naturalWidth) {
@@ -2291,37 +2333,38 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     } else {
       ctx.beginPath(); ctx.arc(cx, 1044, 54, 0, Math.PI * 2);
       ctx.fillStyle = SC.paper; ctx.fill(); ctx.strokeStyle = SC.line; ctx.lineWidth = 2; ctx.stroke();
-      textAt(ctx, (d.name || 'C').trim().slice(0, 1).toUpperCase(), cx, 1044 + 18, `400 52px ${SERIF_F}`, SC.muted, 'center');
+      textAt(ctx, (d.name || 'C').trim().slice(0, 1).toUpperCase(), cx, 1062, `400 52px ${SERIF_F}`, SC.muted, 'center');
     }
-    textAt(ctx, d.rank ? 'CADENCER #' + d.rank : '#Cadencers', cx, 1150, `400 28px ${MONO_F}`, SC.ink, 'center');
+    ctx.beginPath(); ctx.arc(cx, 1044, 60, 0, Math.PI * 2);
+    ctx.strokeStyle = accentTint(d.accent, 0.3); ctx.lineWidth = 4; ctx.stroke();
+    textAt(ctx, d.rank ? 'CADENCER #' + d.rank : '#Cadencers', cx, 1150, `400 28px ${MONO_F}`, d.accent, 'center');
 
-    /* the drawing being collected, in its own box */
-    const boxW = 720, boxH = 352, boxX = cx - boxW / 2, boxY = 1194;
-    ctx.fillStyle = SC.paper; ctx.strokeStyle = SC.line; ctx.lineWidth = 1;
+    /* the drawing being collected, in its own tinted box */
+    const boxW = 800, boxH = 380, boxX = cx - boxW / 2, boxY = 1194;
+    ctx.fillStyle = accentTint(d.accent, 0.06);
+    ctx.strokeStyle = accentTint(d.accent, 0.35); ctx.lineWidth = 1;
     rrPath(ctx, boxX, boxY, boxW, boxH, 22); ctx.fill(); ctx.stroke();
-    textAt(ctx, 'CURRENTLY COLLECTING', cx, boxY + 46, `400 20px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, 'CURRENTLY COLLECTING', cx, boxY + 48, `400 20px ${MONO_F}`, SC.muted, 'center');
     const shown = d.quest || (d.won.length ? d.won[d.won.length - 1] : null);
     if (shown) {
       const filled = d.quest ? d.questFilled : trophyCells(shown);
       const cells = trophyCells(shown);
-      textAt(ctx, shown.name, cx, boxY + 100, `400 46px ${SERIF_F}`, SC.ink, 'center');
-      const cell = fitCell(shown, boxW - 200, 168);
+      textAt(ctx, shown.name, cx, boxY + 106, `400 46px ${SERIF_F}`, SC.ink, 'center');
+      const cell = fitCell(shown, 420, 180);
       const aw = artW(shown, cell), ah = artH(shown, cell);
-      drawArt(ctx, shown, cx - aw / 2, boxY + 118 + (168 - ah) / 2, cell, filled);
-      const barW = 380, barX = cx - barW / 2, barY = boxY + 296;
-      ctx.fillStyle = '#ece5d8'; rrPath(ctx, barX, barY, barW, 10, 5); ctx.fill();
+      drawArt(ctx, shown, Math.round(cx - aw / 2), Math.round(boxY + 128 + (190 - ah) / 2), cell, filled);
+      const barW = 420, barX = cx - barW / 2, barY = boxY + 318;
+      ctx.fillStyle = accentTint(d.accent, 0.16); rrPath(ctx, barX, barY, barW, 10, 5); ctx.fill();
       ctx.fillStyle = d.accent; rrPath(ctx, barX, barY, Math.max(6, Math.round(barW * Math.min(1, filled / cells))), 10, 5); ctx.fill();
-      textAt(ctx, filled + ' / ' + cells + ' cubes', cx, boxY + 334, `400 21px ${MONO_F}`, SC.muted, 'center');
+      textAt(ctx, filled + ' / ' + cells + ' cubes', cx, boxY + 360, `400 21px ${MONO_F}`, SC.muted, 'center');
     } else {
-      textAt(ctx, 'nothing pinned yet', cx, boxY + 200, `400 34px ${SERIF_F}`, SC.muted, 'center');
+      textAt(ctx, 'nothing pinned yet', cx, boxY + 210, `400 34px ${SERIF_F}`, SC.muted, 'center');
     }
 
     /* the QR, centred under the box */
     const QR = 176;
-    if (d.cardUrl) drawQr(ctx, d.cardUrl, cx - QR / 2, 1588, QR);
-
-    /* the call to action, as on the landscape card */
-    textAt(ctx, 'GET CADENCE', cx, 1806, `600 28px ${MONO_F}`, SC.ink, 'center');
+    if (d.cardUrl) drawQr(ctx, d.cardUrl, Math.round(cx - QR / 2), 1596, QR);
+    textAt(ctx, 'GET CADENCE', cx, 1810, `600 28px ${MONO_F}`, d.accent, 'center');
     textAt(ctx, 'happytodev.github.io/cadence · ' + d.date, cx, 1852, `400 22px ${MONO_F}`, SC.muted, 'center');
     return c.toDataURL('image/png');
   }
@@ -3415,7 +3458,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v60';
+  const APP_VERSION = 'v62';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
