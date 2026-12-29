@@ -2232,7 +2232,6 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       rrPath(ctx, qx, qy, QR, QR, 12); ctx.stroke();
       textAt(ctx, '#Cadencers', W / 2, qy + QR / 2 + 6, `400 18px ${MONO_F}`, SC.muted, 'center');
     }
-    textAt(ctx, 'scan to open this card', W / 2, qy + QR + 16, `400 11px ${MONO_F}`, SC.muted, 'center');
 
     /* ---- left column: the number, the figures, the footer ---- */
     textAt(ctx, String(d.cubes), 62, 318, `700 176px ${SERIF_F}`, d.accent);
@@ -3458,7 +3457,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v63';
+  const APP_VERSION = 'v64';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
