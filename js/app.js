@@ -3467,7 +3467,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v65';
+  const APP_VERSION = 'v66';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3626,6 +3626,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     flushOutbox();
     loadCommunity();
     refreshSyncUi();
+    // a card published online is re-uploaded once per launch, so a new app version's
+    // design reaches the server even if the share dialog is never opened
+    if (S.profile && S.profile.cardUrl) window.setTimeout(() => republishCard(drawScorecard('landscape')), 4000);
     if (syncCfg()) syncNow();
     window.setInterval(() => { if (syncCfg() && !follower && !document.hidden) syncNow(); }, 60 * 1000);
     window.addEventListener('focus', () => { if (syncCfg() && !follower) syncNow(); });
