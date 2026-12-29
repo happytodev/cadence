@@ -49,6 +49,22 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   };
   const proj = (id) => S.projects.find((p) => p.id === id) || S.projects[0];
 
+  /* a session slice names a task by id when it has one; older slices only carry the title,
+     so fall back to the current task whose name matches, and the totals stay on the task id */
+  const taskOf = (o) => {
+    if (!o) return null;
+    if (o.taskId != null) {
+      const t = S.tasks.find((x) => x.id === o.taskId);
+      if (t) return t;
+    }
+    if (o.taskTitle) {
+      const n = cubyNorm(o.taskTitle);
+      const t = S.tasks.find((x) => cubyNorm(x.title) === n);
+      if (t) return t;
+    }
+    return null;
+  };
+
   /* ---------- dates ---------- */
   const dayStart = (offset = 0) => {
     const d = new Date();
@@ -1588,7 +1604,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
         s.parts.forEach((part, i) => {
           const sec = part.seconds + (i === 0 ? over : 0);
           const pr = proj(part.projectId || 'none');
-          if (tab === 'tasks') add('t:' + (part.taskTitle || '—'), part.taskTitle || 'No task', pr.color, sec);
+          if (tab === 'tasks') { const tk = taskOf(part); add(tk ? 'tid:' + tk.id : 't:' + (part.taskTitle || '—'), tk ? tk.title : (part.taskTitle || 'No task'), pr.color, sec); }
           else add('p:' + pr.id, pr.name, pr.color, sec);
         });
         return;
@@ -1596,7 +1612,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
       const pr = proj(s.projectId || 'none');
       const sec = sessionSeconds(s);
-      if (tab === 'tasks') add('t:' + (s.taskTitle || '—'), s.taskTitle || 'No task', pr.color, sec);
+      if (tab === 'tasks') { const tk = taskOf(s); add(tk ? 'tid:' + tk.id : 't:' + (s.taskTitle || '—'), tk ? tk.title : (s.taskTitle || 'No task'), pr.color, sec); }
       else add('p:' + pr.id, pr.name, pr.color, sec);
     });
 
@@ -2501,8 +2517,17 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (id != null && keep) {
       const task = S.tasks.find((t) => t.id === id);
       if (task && v && v !== task.title) {
+        const before = task.title;
         task.title = v;
         task.updatedAt = Date.now();
+        const normBefore = cubyNorm(before);
+        S.sessions.forEach((s) => {
+          if (s.taskTitle && cubyNorm(s.taskTitle) === normBefore) s.taskTitle = v;
+          if (Array.isArray(s.parts)) s.parts.forEach((q) => {
+            if (q.taskTitle && cubyNorm(q.taskTitle) === normBefore) q.taskTitle = v;
+            if (q.taskTitle === v && q.taskId == null) q.taskId = task.id;
+          });
+        });
       }
     }
     renamingId = null;
@@ -3206,7 +3231,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v48';
+  const APP_VERSION = 'v49';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3473,11 +3498,13 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   function cubyEntSecs(s, ent) {
-    if (s.parts && s.parts.length) {
-      return s.parts.reduce((a, c) => a + ((ent.kind === 'project' ? c.projectId === ent.id : c.taskId === ent.id) ? (c.seconds || 0) : 0), 0);
-    }
-    if (ent.kind === 'project') return s.projectId === ent.id ? (s.seconds || 0) : 0;
-    return cubyNorm(s.taskTitle) === cubyNorm(ent.name) ? (s.seconds || 0) : 0;
+    const hit = (c) => {
+      if (ent.kind === 'project') return c.projectId === ent.id;
+      const tk = taskOf(c);
+      return tk ? tk.id === ent.id : cubyNorm(c.taskTitle) === cubyNorm(ent.name);
+    };
+    if (s.parts && s.parts.length) return s.parts.reduce((a, c) => a + (hit(c) ? (c.seconds || 0) : 0), 0);
+    return hit(s) ? (s.seconds || 0) : 0;
   }
 
   function cubyRows(list, kind, ent) {
@@ -3486,12 +3513,12 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       const chunks = (s.parts && s.parts.length) ? s.parts : [{ projectId: s.projectId, taskId: null, taskTitle: s.taskTitle, seconds: s.seconds || 0 }];
       chunks.forEach((c) => {
         if (ent && ent.kind === 'project' && c.projectId !== ent.id) return;
+        const t = taskOf(c);
         if (ent && ent.kind === 'task') {
-          const ok = c.taskId ? c.taskId === ent.id : cubyNorm(c.taskTitle || '') === cubyNorm(ent.name);
+          const ok = t ? t.id === ent.id : cubyNorm(c.taskTitle || '') === cubyNorm(ent.name);
           if (!ok) return;
         }
-        const key = kind === 'project' ? (c.projectId || 'none') : (c.taskId || 't:' + cubyNorm(c.taskTitle || ''));
-        const t = c.taskId ? S.tasks.find((x) => x.id === c.taskId) : null;
+        const key = kind === 'project' ? (c.projectId || 'none') : (t ? 'tid:' + t.id : 't:' + cubyNorm(c.taskTitle || ''));
         const label = kind === 'project' ? proj(c.projectId).name : (t ? t.title : (c.taskTitle || '?'));
         const cur = map.get(key) || { label, sec: 0 };
         cur.sec += c.seconds || 0;
@@ -3683,6 +3710,67 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
     return { html, chips };
   }
+
+  /* one-time repair: sessions recorded under a task name that no longer exists (the task
+     was renamed with a typo) can be folded back into the one task whose name is almost
+     the same — only when that match is unique and the name is long enough to be safe */
+  function fixOldTaskNames() {
+    const norm = (s) => cubyNorm(s);
+    const lev = (a, b) => {
+      const m = a.length, n = b.length;
+      if (!m || !n) return Math.max(m, n);
+      let prev = Array.from({ length: n + 1 }, (_, i) => i);
+      for (let i = 1; i <= m; i += 1) {
+        const cur = [i];
+        for (let j = 1; j <= n; j += 1) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        prev = cur;
+      }
+      return prev[n];
+    };
+
+    const names = new Set();
+    S.sessions.forEach((s) => {
+      if (s.taskTitle) names.add(s.taskTitle);
+      if (Array.isArray(s.parts)) s.parts.forEach((q) => { if (q.taskTitle) names.add(q.taskTitle); });
+    });
+    const orphans = [...names].filter((n) => !S.tasks.some((t) => t.title === n));
+    let merged = 0, touchedSessions = 0;
+
+    orphans.forEach((old) => {
+      const near = S.tasks.filter((t) => {
+        const a = norm(old), b = norm(t.title);
+        return Math.min(a.length, b.length) >= 8 && lev(a, b) <= 2;
+      });
+      if (near.length !== 1) return;
+      const target = near[0];
+      S.sessions.forEach((s) => {
+        let touched = false;
+        if (s.taskTitle === old) { s.taskTitle = target.title; touched = true; }
+        if (Array.isArray(s.parts)) s.parts.forEach((q) => {
+          if (q.taskTitle === old) { q.taskTitle = target.title; q.taskId = target.id; touched = true; }
+        });
+        if (touched) touchedSessions += 1;
+      });
+      merged += 1;
+    });
+
+    if (touchedSessions) { save(); panelsDirty = true; render(); }
+    return { merged, sessions: touchedSessions };
+  }
+
+  if ($('#btnFixNames')) $('#btnFixNames').addEventListener('click', () => {
+    const r = fixOldTaskNames();
+    const note = $('#fixNamesNote');
+    if (!note) return;
+    note.hidden = false;
+    const L = cubyLang();
+    note.textContent = r.merged
+      ? (L === 'fr' ? `${r.merged} ancien nom fusionné (${r.sessions} session(s) déplacée(s)).`
+         : L === 'pl' ? `Połączono ${r.merged} starych nazw (przeniesiono ${r.sessions} sesji).`
+         : `Merged ${r.merged} old name(s), ${r.sessions} session(s) moved.`)
+      : (L === 'fr' ? "Rien à fusionner : aucun ancien nom ne ressemble à une tâche existante."
+         : L === 'pl' ? 'Nic do połączenia.' : 'Nothing to merge: no old name closely matches an existing task.');
+  });
 
   /* ---------- Cuby UI: panel, chips, bubble, water reminder ---------- */
   let waterLast = 0;
