@@ -440,7 +440,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     return Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0');
   };
 
-  /* the cubes of one set of sessions: one solid cube per finished pomodoro, one pale
+  /* the cubes of one set of sessions: one solid cube per finished focus block, one pale
      cube per 25 minutes of overflow */
   function buildCubes(sessions) {
     const out = [];
@@ -547,7 +547,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     try { localStorage.setItem('cadence.quest', JSON.stringify({ at: S.questAt, q: S.quest })); } catch {}
     save(); panelsDirty = true; render();
   }
-  function spendOnQuest() {                    // a finished pomodoro feeds the pinned drawing
+  function spendOnQuest() {                    // a finished focus block feeds the pinned drawing
     if (!S.quest) return;
     const t = trophy(S.quest);
     if (!t) return;
@@ -864,7 +864,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (!partial) {
       spendOnQuest();
       // the forecast is a TIME budget: every task absorbs the seconds it was really
-      // worked, and each full pomodoro (settings.focus minutes) buys one planned block
+      // worked, and each full focus block (settings.focus minutes) buys one planned block
       if (parts && parts.length) {
         parts.forEach((q) => chargeTaskTime(q.taskId, q.seconds));
       } else if (task) {
@@ -879,9 +879,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     return session;
   }
 
-  /* a finished block hands its seconds to each task it touched; every full pomodoro
+  /* a finished block hands its seconds to each task it touched; every full focus block
      (S.settings.focus minutes) consumes one planned block, the remainder waits in bankMs.
-     So a task planned for 2 pomodoros at 25 min is done after exactly 50 minutes of work. */
+     So a task planned for 2 focus blocks at 25 min is done after exactly 50 minutes of work. */
   function chargeTaskTime(taskId, seconds) {
     const t = S.tasks.find((x) => x.id === taskId);
     if (!t || !(seconds > 0)) return;
@@ -1385,7 +1385,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     el.hidden = false;
 
     // live view: the bank plus the slices already worked in the running (or paused)
-    // focus, so the countdown of planned pomodoros moves while the block is in progress
+    // focus, so the countdown of planned focus blocks moves while the block is in progress
     const focusMs = durationMs('focus');
     let liveMs = Math.max(0, task.bankMs || 0);
     if (mode === 'focus') {
@@ -1393,7 +1393,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       if (partTaskId === task.id && (status === 'running' || status === 'paused')) liveMs += partMs;
     }
     // only what is recorded counts as done: the block in progress (or paused) is shown
-    // as “x min in” towards the next pomodoro, never as a finished cube — the tray has no
+    // as “x min in” towards the next cube, never as a finished cube — the tray has no
     // cube for it yet, and counting it made the strip jump ahead of the cubes
     const spent = task.spent || 0;
     const left = task.estimate || 0;
@@ -1430,7 +1430,13 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const sl = $('#settingsLine');
     if (sl) {
       const langName = (LANGS.find((l) => l.code === lang) || { name: 'English' }).name;
-      sl.textContent = S.settings.focus + ' min focus · ' + S.settings.short + '/' + S.settings.long + ' breaks · ' + langName;
+      const f = S.settings.focus, sh = S.settings.short, lg = S.settings.long;
+      const tpl = {
+        en: '1 cube = ' + f + ' min focus · short break ' + sh + ' min · long break ' + lg + ' min · ' + langName,
+        fr: '1 cube = ' + f + ' min de focus · pause courte ' + sh + ' min · pause longue ' + lg + ' min · ' + langName,
+        pl: '1 kostka = ' + f + ' min fokusu · krótka przerwa ' + sh + ' min · długa przerwa ' + lg + ' min · ' + langName,
+      };
+      sl.textContent = tpl[lang] || tpl.en;
     }
     const rowHtml = (t) => {
       const p = proj(t.projectId || 'none');
@@ -1443,11 +1449,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           <button class="task-edit" type="button" aria-label="Rename ${escapeHtml(t.title)}" title="Rename">✎</button>`}
           <span class="task-meta">
             <span class="task-est">
-              <button class="est-btn" type="button" data-act="dec" aria-label="Fewer pomodoros">−</button>
+              <button class="est-btn" type="button" data-act="dec" aria-label="Fewer focus blocks">−</button>
               <span>${(t.estimate || 0) === 0 ? 'plan done' : t.estimate + ' × ' + S.settings.focus + ' min'}</span>
-              ${(t.spent || 0) > 0 ? `<span class="task-spent" title="Pomodoros finished on this task inside its plan">${t.spent} done</span>` : ''}
-              ${t.over ? `<span class="task-over" title="Pomodoros spent on this task beyond its plan">+${t.over} over plan</span>` : ''}
-              <button class="est-btn" type="button" data-act="inc" aria-label="More pomodoros">+</button>
+              ${(t.spent || 0) > 0 ? `<span class="task-spent" title="Focus blocks finished on this task inside its plan">${t.spent} done</span>` : ''}
+              ${t.over ? `<span class="task-over" title="Focus blocks spent on this task beyond its plan">+${t.over} over plan</span>` : ''}
+              <button class="est-btn" type="button" data-act="inc" aria-label="More focus blocks">+</button>
             </span>
             <select class="task-project" style="--c:${p.color}" aria-label="Project for ${escapeHtml(t.title)}">
               ${S.projects.map((pp) => `<option value="${pp.id}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
@@ -1494,8 +1500,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (life) {
       const total = S.sessions.filter((s) => !s.partial).length;
       life.textContent = total
-        ? `${total} pomodoro${total === 1 ? '' : 's'} since ${sinceLabel()} · ${fmtDur(totalMinutes() * 60)} focused`
-        : 'Your first pomodoro starts the count — everything stays on this device.';
+        ? `${total} focus block${total === 1 ? '' : 's'} since ${sinceLabel()} · ${fmtDur(totalMinutes() * 60)} focused`
+        : 'Your first focus block starts the count — everything stays on this device.';
     }
 
     const rows = [];
@@ -1938,7 +1944,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (pale) bits.push(pale + ' overflow cube' + (pale === 1 ? '' : 's'));
     bits.push(periodLabel(periodMinutes(period)));
     if (drawn < cubes.length) bits.push('latest ' + drawn + ' shown');
-    $('#cubeSummary').textContent = `${solid} pomodoro${solid === 1 ? '' : 's'} · ${bits.join(' · ')}`;
+    $('#cubeSummary').textContent = `${solid} focus block${solid === 1 ? '' : 's'} · ${bits.join(' · ')}`;
 
     const btn = $('#btnArrange');
     btn.textContent = S.arranged ? 'Scatter' : 'Arrange';
@@ -2036,6 +2042,10 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     ctx.fillText(s, x, y); ctx.textAlign = 'left';
   };
   const accentColor = () => (getComputedStyle(document.documentElement).getPropertyValue('--accent') || '#a63d28').trim();
+  const mixHex = (a, b, t) => {
+    const A = hexToRgb(a), B = hexToRgb(b);
+    return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
+  };
   const artW = (t, cell) => Math.max(...t.art.map((r) => r.length)) * cell;
   const artH = (t, cell) => t.art.length * cell;
   /* scale each drawing to fit a box so a 4-row Sprout and a 26-row Cat look like a set */
@@ -2174,6 +2184,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   /* Buddy drawn on a canvas square: the same character as the SVG in the timer card */
   function drawBuddy(ctx, x, y, s) {
     const r = (v) => Math.round(v);
+    // Cuby wears the theme's accent, mixed a little lighter (same as the CSS mascot)
+    const acc = accentColor();
+    const bodyFill = mixHex(acc, '#ffffff', 0.20), edgeCol = mixHex(acc, '#000000', 0.40);
     const body = { x: r(x + s * 0.10), y: r(y + s * 0.16), w: r(s * 0.80), h: r(s * 0.70), rad: r(s * 0.16) };
     // sprout
     ctx.fillStyle = '#9cc598';
@@ -2187,20 +2200,20 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     ctx.fill();
     ctx.stroke();
     // arms
-    ctx.fillStyle = '#a63d28';
+    ctx.fillStyle = bodyFill;
     const armW = Math.max(1, r(s * 0.12));
     const armH = Math.max(1, r(s * 0.24));
     rrPath(ctx, r(x + s * 0.02), r(y + s * 0.40), armW, armH, r(armW / 2)); ctx.fill();
     rrPath(ctx, r(x + s * 0.86), r(y + s * 0.40), armW, armH, r(armW / 2)); ctx.fill();
     // body
-    ctx.fillStyle = '#a63d28';
-    ctx.strokeStyle = '#7d2a1a';
+    ctx.fillStyle = bodyFill;
+    ctx.strokeStyle = edgeCol;
     ctx.lineWidth = Math.max(1, s * 0.035);
     rrPath(ctx, body.x, body.y, body.w, body.h, body.rad);
     ctx.fill();
     ctx.stroke();
     // feet
-    ctx.fillStyle = '#7d2a1a';
+    ctx.fillStyle = edgeCol;
     rrPath(ctx, r(x + s * 0.24), r(y + s * 0.86), r(s * 0.16), r(s * 0.10), r(s * 0.04)); ctx.fill();
     rrPath(ctx, r(x + s * 0.60), r(y + s * 0.86), r(s * 0.16), r(s * 0.10), r(s * 0.04)); ctx.fill();
     // eyes
@@ -2220,13 +2233,13 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const base = story ? 520 : 210;
     textAt(ctx, 'cadence', cx, base, `400 ${story ? 110 : 78}px ${SERIF_F}`, SC.ink, 'center');
     textAt(ctx, 'one task at a time', cx, base + (story ? 58 : 40), `italic ${story ? 38 : 26}px ${SERIF_F}`, d.accent, 'center');
-    textAt(ctx, 'One task, one pomodoro,', cx, base + (story ? 250 : 130), `400 ${story ? 56 : 40}px ${SERIF_F}`, SC.ink, 'center');
+    textAt(ctx, 'One task, one focus block,', cx, base + (story ? 250 : 130), `400 ${story ? 56 : 40}px ${SERIF_F}`, SC.ink, 'center');
     textAt(ctx, 'one cube.', cx, base + (story ? 320 : 178), `400 ${story ? 56 : 40}px ${SERIF_F}`, SC.ink, 'center');
-    textAt(ctx, 'Every finished pomodoro drops a cube. Collect them into pixel drawings.', cx, base + (story ? 400 : 224), `400 ${story ? 24 : 16}px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, 'Every finished focus block drops a cube. Collect them into pixel drawings.', cx, base + (story ? 400 : 224), `400 ${story ? 24 : 16}px ${MONO_F}`, SC.muted, 'center');
     textAt(ctx, 'Free · open source · local-first · no account', cx, base + (story ? 470 : 262), `400 ${story ? 26 : 16}px ${MONO_F}`, SC.ink, 'center');
     textAt(ctx, 'happytodev.github.io/cadence', cx, story ? 1620 : 520, `600 ${story ? 40 : 26}px ${MONO_F}`, d.accent, 'center');
-    textAt(ctx, story ? '#Cadencers' : 'no pomodoros yet · ' + d.date, cx, story ? 1680 : 560, `400 ${story ? 22 : 18}px ${MONO_F}`, SC.muted, 'center');
-    if (story) textAt(ctx, 'no pomodoros yet', cx, 1750, `400 22px ${MONO_F}`, SC.muted, 'center');
+    textAt(ctx, story ? '#Cadencers' : 'no focus blocks yet · ' + d.date, cx, story ? 1680 : 560, `400 ${story ? 22 : 18}px ${MONO_F}`, SC.muted, 'center');
+    if (story) textAt(ctx, 'no focus blocks yet', cx, 1750, `400 22px ${MONO_F}`, SC.muted, 'center');
     // a published card carries its link as a QR code, even the pitch card
     if (d.cardUrl) {
       const qs = story ? 170 : 116;
@@ -2419,7 +2432,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
      Cadencer number (asked from the counters server, only when sharing is on) */
   let cardPushT = null;
   /* the published PNG must always be the one the app draws now: when a card is online,
-     every redraw (new pomodoro, new name, new avatar) is pushed back to the server with
+     every redraw (new focus block, new name, new avatar) is pushed back to the server with
      the delete token kept on this device */
   function republishCard(png) {
     if (!S.profile || !S.profile.cardUrl || !png) return;
@@ -3506,7 +3519,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v68';
+  const APP_VERSION = 'v69';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);
@@ -3571,7 +3584,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       if (!res.ok) return;
       const d = await res.json();
       if (!d || typeof d.pomodoros !== 'number' || d.pomodoros < 1) return;
-      const parts = [`${Number(d.pomodoros).toLocaleString('en-US')} pomodoros stacked`];
+      const parts = [`${Number(d.pomodoros).toLocaleString('en-US')} focus blocks stacked`];
       if (d.hours) parts.push(`${Number(d.hours).toLocaleString('en-US')} h of focus`);
       if (d.cadencers) parts.push(`${Number(d.cadencers).toLocaleString('en-US')} ${Number(d.cadencers) === 1 ? 'Cadencer' : 'Cadencers'}`);
       el.textContent = parts.join(' · ') + ' — reported by people who chose to share.';
@@ -3583,7 +3596,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   async function boot() {
     await hydrate();
     hydrated = true;
-    // the focus block is a pomodoro only between 15 and 30 minutes (the range the
+    // the focus block counts as a cube only between 15 and 30 minutes (the range the
     // community counter accepts); clamp a value saved by an older version
     S.settings.focus = Math.min(30, Math.max(15, Number(S.settings.focus) || 25));
     applyTheme();
@@ -3691,7 +3704,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   const CW = {
     en: {
-      of: 'of focus', poms: (n) => n + ' pomodoro' + (n === 1 ? '' : 's'), days: (n) => n + ' day' + (n === 1 ? '' : 's'),
+      of: 'of focus', poms: (n) => n + ' focus block' + (n === 1 ? '' : 's'), days: (n) => n + ' day' + (n === 1 ? '' : 's'),
       per: { today: 'today', yesterday: 'yesterday', thisWeek: 'this week', lastWeek: 'last week', thisMonth: 'this month', lastMonth: 'last month', thisYear: 'this year', all: 'all time', date: '{d}' },
       project: 'project', task: 'task', everything: 'everything',
       none: 'Nothing recorded there.', unknown: "I can't answer that one yet — tap a suggestion below.",
@@ -3702,7 +3715,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       chips: ['How long today?', 'Summary of this month', 'Day by day this month', 'Top tasks this week', 'Where am I?'],
     },
     fr: {
-      of: 'de focus', poms: (n) => n + ' pomodoro' + (n === 1 ? '' : 's'), days: (n) => n + ' jour' + (n === 1 ? '' : 's'),
+      of: 'de focus', poms: (n) => n + ' ' + (n === 1 ? 'bloc de focus' : 'blocs de focus'), days: (n) => n + ' jour' + (n === 1 ? '' : 's'),
       per: { today: "aujourd'hui", yesterday: 'hier', thisWeek: 'cette semaine', lastWeek: 'la semaine dernière', thisMonth: 'ce mois-ci', lastMonth: 'le mois dernier', thisYear: 'cette année', all: 'depuis toujours', date: '{d}' },
       project: 'projet', task: 'tâche', everything: 'tout',
       none: 'Rien d’enregistré pour ça.', unknown: 'Je ne sais pas encore répondre à ça — essaie une suggestion ci-dessous.',
@@ -3713,7 +3726,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       chips: ["Combien aujourd'hui ?", 'Résumé de ce mois-ci', 'Jour par jour ce mois-ci', 'Top tâches cette semaine', "Où j'en suis ?"],
     },
     pl: {
-      of: 'fokusu', poms: (n) => n + ' pomodoro', days: (n) => n + ' dzie' + (n === 1 ? 'ń' : 'ni'),
+      of: 'fokusu', poms: (n) => n + ' ' + (n === 1 ? 'blok fokusu' : 'bloki fokusu'), days: (n) => n + ' dzie' + (n === 1 ? 'ń' : 'ni'),
       per: { today: 'dzisiaj', yesterday: 'wczoraj', thisWeek: 'w tym tygodniu', lastWeek: 'w zeszłym tygodniu', thisMonth: 'w tym miesiącu', lastMonth: 'w zeszłym miesiącu', thisYear: 'w tym roku', all: 'od początku', date: '{d}' },
       project: 'projekt', task: 'zadanie', everything: 'wszystko',
       none: 'Brak zapisanych danych.', unknown: 'Jeszcze nie umiem na to odpowiedzieć — dotknij podpowiedzi.',
@@ -3725,7 +3738,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     },
   };
 
-  const CUBY_STOP = new Set('combien temps passe sur le la les ce cette mois semaine aujourd hui hier jour jours par resume detail derniere fois quoi quelles taches tache projet projets project projects task tasks dans pour moi mes mon ma du de des avec est que qui comment quand ai je travailler travaille travailed work worked how much time spent on this month week today yesterday all the of in did my and over plan top plus long longest meilleure journee best day streak serie affilee overflow etat ou suis status statut cubes trophees trophies stan ile pomodoro pomodoros bloc blocs rounds sessions session summary show donne liste list repartition breakdown vs compare comparaison rapport daily per day by row fro today hier wczoraj tydzien miesiac rok czasu ile jak na w i z do od przez dnia dzien'.split(' '));
+  const CUBY_STOP = new Set('combien temps passe sur le la les ce cette mois semaine aujourd hui hier jour jours par resume detail derniere fois quoi quelles taches tache projet projets project projects task tasks dans pour moi mes mon ma du de des avec est que qui comment quand ai je travailler travaille travailed work worked how much time spent on this month week today yesterday all the of in did my and over plan top plus long longest meilleure journee best day streak serie affilee overflow etat ou suis status statut cubes trophees trophies stan ile bloki blokow blok blocs rounds sessions session summary show donne liste list repartition breakdown vs compare comparaison rapport daily per day by row fro today hier wczoraj tydzien miesiac rok czasu ile jak na w i z do od przez dnia dzien'.split(' '));
 
   function cubyLang() { return (lang === 'fr' || lang === 'pl') ? lang : 'en'; }
   function cubyNorm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\u2019']/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim(); }
@@ -3876,7 +3889,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       top: /top |plus long|longest|najdluzsz|classement|ranking/.test(q),
       list: /sur quoi|quelles taches|what did i work|on what|co robilem|liste|list|repartition|breakdown/.test(q),
       state: /ou j en suis|where am i|etat|statut|status|how am i|stan|trophee|trophies|cube|kostk/.test(q),
-      count: /combien de pomodoros|how many pomodoros|ile pomodorow/.test(q),
+      count: /combien de blocs de focus|how many focus blocks|ile blokow fokusu/.test(q),
     };
 
     const chips = W.chips;

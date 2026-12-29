@@ -70,5 +70,3 @@ the project).
 
 ## Trademarks
 
-"Pomodoro" and "Pomodoro Technique" are trademarks of Francesco Cirillo. Cadence is not
-affiliated with or endorsed by him.

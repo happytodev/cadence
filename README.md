@@ -8,13 +8,13 @@
 
 ## What it is
 
-Cadence runs the Pomodoro rhythm (focus, short break, long break every N sessions) with four things a kitchen timer does not do:
+Cadence runs the focus rhythm (focus, short break, long break every N sessions) with four things a kitchen timer does not do:
 
 - **Flow overflow (optional)** — when the timer hits zero the session is saved, then the clock keeps counting (`+02:14`) until you decide to take the break. Overflow minutes count, and are drawn as paler cubes. A finished break never overflows: it goes straight to focus.
-- **Cubes** — every completed pomodoro drops one cube in the colour of the task's project, at the bottom of the day card. Overflow adds pale cubes of the same colour. **Arrange** sorts them by completion into GitHub-style rows.
-- **Trophies (Hall of fame)** — **51 pixel drawings in 6 collections** (Garden, Pets, Night sky, Desk, Small wins, Hero), collected one pixel at a time: pin a drawing, every finished pomodoro spends its cube to light the next pixel (any colour fills any pixel) and the trophy unlocks at 100 %. Cubes are consumed, so you choose what you collect — from 11 cubes for the Sprout up to 538 for the Panda. Optional: a **Cubes & pixel-art trophies** switch in Settings hides the whole layer.
-- **Scorecard** — two PNGs generated in the browser, nothing uploaded: a **1200×630** card (lifetime pomodoros, hours of focus, best streak, the trophies you unlocked, the one you are collecting, the URL) and a **1080×1920 story** version for TikTok / Shorts / Reels. With no session yet the card shows what Cadence is instead of a wall of zeros.
-- **Tagline, welcome band and About** — the pitch *“One task, one pomodoro, one cube. Your work, visible.”* sits under the title, a short welcome band explains the three ideas on the first visit (gone after *Got it* or the first pomodoro), and **About** (header + footer) covers the author, the other projects, the licence and the Noto Emoji credit.
+- **Cubes** — every completed focus block drops one cube in the colour of the task's project, at the bottom of the day card. Overflow adds pale cubes of the same colour. **Arrange** sorts them by completion into GitHub-style rows.
+- **Trophies (Hall of fame)** — **51 pixel drawings in 6 collections** (Garden, Pets, Night sky, Desk, Small wins, Hero), collected one pixel at a time: pin a drawing, every finished focus block spends its cube to light the next pixel (any colour fills any pixel) and the trophy unlocks at 100 %. Cubes are consumed, so you choose what you collect — from 11 cubes for the Sprout up to 538 for the Panda. Optional: a **Cubes & pixel-art trophies** switch in Settings hides the whole layer.
+- **Scorecard** — two PNGs generated in the browser, nothing uploaded: a **1200×630** card (lifetime focus blocks, hours of focus, best streak, the trophies you unlocked, the one you are collecting, the URL) and a **1080×1920 story** version for TikTok / Shorts / Reels. With no session yet the card shows what Cadence is instead of a wall of zeros.
+- **Tagline, welcome band and About** — the pitch *“Turn your focus time into cubes. Spend them on trophies.”* sits under the title, a short welcome band explains the three ideas on the first visit (gone after *Got it* or the first focus block), and **About** (header + footer) covers the author, the other projects, the licence and the Noto Emoji credit.
 
 ## Principles
 
@@ -52,10 +52,10 @@ After that Cadence runs in its own window with its own icon, offline, and its da
 ## Community counters (optional, opt-in)
 
 Off by default. *Settings → “Share anonymous counts with the Cadence community”* sends one
-small ping per finished pomodoro to `cadence.happyto.dev`: how many, how long, a random
+small ping per finished focus block to `cadence.happyto.dev`: how many, how long, a random
 event id for de-duplication, and a **random device id** so unique Cadencers can be counted
 — the server keeps only a keyed hash of it, never the id, never the IP, no task, no project,
-no account. The About dialog then shows the community total (“N pomodoros · N h of focus —
+no account. The About dialog then shows the community total (“N focus blocks · N h of focus —
 N Cadencers — reported by people who chose to share”), read from `GET /v1/summary.json`
 with CORS. The API contract and a Cloudflare Worker implementation live in
 [`server/`](server/README.md); the live backend is a private Wispr app. Without a server
@@ -63,7 +63,7 @@ the app simply queues and stays silent.
 
 ## Data
 
-Everything is stored locally in IndexedDB (`cadence`: a `meta` document + one row per session), so a year of pomodoros is a few hundred kB. Cadence asks for persistent storage after the first session, shows the usage in *Settings → Data*, and lets you export a JSON backup / CSV session log and import a backup back. Erasing everything is a button there too — nothing leaves the device unless you download it.
+Everything is stored locally in IndexedDB (`cadence`: a `meta` document + one row per session), so a year of focus blocks is a few hundred kB. Cadence asks for persistent storage after the first session, shows the usage in *Settings → Data*, and lets you export a JSON backup / CSV session log and import a backup back. Erasing everything is a button there too — nothing leaves the device unless you download it.
 
 ## Project layout
 
@@ -103,7 +103,6 @@ Issues and ideas are welcome. Keep the project's principles in mind: free, local
 
 ## Credits and trademarks
 
-- "Pomodoro" and "Pomodoro Technique" are trademarks of Francesco Cirillo. Cadence is not affiliated with or endorsed by him.
 - Cadence is an independent project; the people stacking cubes are the **Cadencers**.
 - The small trophy drawings are derived from [Noto Emoji](https://github.com/googlefonts/noto-emoji) (Apache License 2.0, Google) and rendered into the Cadence 16-colour palette; Cat, Dog and Sprout are original. See [`CREDITS.md`](CREDITS.md).
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cadence — one task at a time</title>
-<meta name="description" content="A free, open-source, local-first focus timer. One task at a time: pomodoros, tasks, cubes and pixel-art trophies, all stored on your device.">
+<meta name="description" content="A free, open-source, local-first focus timer. One task at a time: focus blocks, tasks, cubes and pixel-art trophies, all stored on your device.">
 <meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#15120e" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,7 +19,7 @@
   <div class="brand">
     <span class="eyebrow">focus timer</span>
     <h1>cadence, <em>one task at a time</em></h1>
-    <p class="tagline">One task, one pomodoro, one cube. Your work, visible.</p>
+    <p class="tagline">Turn your focus time into cubes. Spend them on trophies.</p>
   </div>
   <div class="top-actions">
     <a class="btn small" href="docs.html">Docs</a>
@@ -31,11 +31,11 @@
 
 <section class="welcome" id="welcome" hidden>
   <div>
-    <strong>One task, one pomodoro, one cube.</strong>
+    <strong>Turn your focus time into cubes.</strong>
     <ul>
       <li><b>Focus</b> — 25 minutes by default, with an optional flow overflow when you are in the zone.</li>
-      <li><b>Tasks &amp; projects</b> — estimate in pomodoros, colour by project, one task at a time.</li>
-      <li><b>Cubes &amp; trophies</b> — every finished pomodoro drops a cube; spend them on 51 pixel drawings.</li>
+      <li><b>Tasks &amp; projects</b> — estimate in focus blocks, colour by project, one task at a time.</li>
+      <li><b>Cubes &amp; trophies</b> — every finished focus block drops a cube; spend them on 51 pixel drawings.</li>
     </ul>
     <p class="welcome-note">Everything stays on this device: no account, no ads, no tracking.</p>
   </div>
@@ -147,7 +147,7 @@
     <div class="cubes-head">
       <div>
         <h2>Cubes</h2>
-        <span class="eyebrow" id="cubeSummary">0 pomodoros</span>
+        <span class="eyebrow" id="cubeSummary">0 focus blocks</span>
       </div>
       <button id="btnArrange" class="btn small" type="button">Arrange</button>
     </div>
@@ -168,7 +168,7 @@
     </summary>
     <div class="theme-filter" id="themeFilter" role="tablist" aria-label="Collections"></div>
     <div id="trophyGrid"></div>
-    <p class="trophy-note">One finished pomodoro = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
+    <p class="trophy-note">One finished focus block = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
   </details>
 
   <section class="card stats" aria-label="Activity">
@@ -221,7 +221,7 @@
             <div class="set-row"><label for="setLang">Language</label><select id="setLang" aria-label="Language"></select></div>
             <div class="set-row"><label for="setGamification">Cubes &amp; pixel-art trophies</label><input id="setGamification" type="checkbox" checked></div>
             <div class="set-row"><label for="setShare">Share anonymous counts with the Cadence community</label><input id="setShare" type="checkbox"></div>
-            <p class="data-note">Optional, off by default. One small ping per finished pomodoro to cadence.happyto.dev: how many, how long, and a random device id so Cadencers can be counted (the server keeps only a keyed hash of it, never the id itself). No task, no project, no IP kept.</p>
+            <p class="data-note">Optional, off by default. One small ping per finished focus block to cadence.happyto.dev: how many, how long, and a random device id so Cadencers can be counted (the server keeps only a keyed hash of it, never the id itself). No task, no project, no IP kept.</p>
 
             <div class="proj-block">
               <div class="set-row"><span class="eyebrow">Sync between your devices</span></div>
@@ -333,7 +333,7 @@
 <dialog id="aboutDlg" class="sheet about-sheet" aria-labelledby="aboutTitle">
   <h2 id="aboutTitle">About</h2>
   <p class="about-lead">Cadence — one task at a time.</p>
-  <p>A focus timer for people who want the timer, not the platform: pomodoros with an optional flow overflow, tasks estimated in pomodoros, and the work you actually did stacked in cubes and pixel-art trophies. Free, open source (MIT), local-first — your sessions never leave your device. No account, no ads, no tracking.</p>
+  <p>A focus timer for people who want the timer, not the platform: focus blocks with an optional flow overflow, tasks estimated in focus blocks, and the work you actually did stacked in cubes and pixel-art trophies. Free, open source (MIT), local-first — your sessions never leave your device. No account, no ads, no tracking.</p>
   <p>Built by <strong>Frédéric Blanc</strong> (<a href="https://www.happyto.dev" target="_blank" rel="noopener">happyto.dev</a>, <a href="https://github.com/happytodev" target="_blank" rel="noopener">@happytodev</a>), a developer from the previous millennium who builds tools of all kinds — a framework, a job board, a wish list, a focus timer. Cadence is one of them.</p>
   <h3>Other projects</h3>
   <ul class="about-projects">
@@ -344,7 +344,7 @@
     <li><a href="https://www.frameworkheroes.com" target="_blank" rel="noopener">Framework Heroes</a> — the job board for framework developers, free to publish</li>
   </ul>
   <p class="about-community" id="communityLine" hidden></p>
-  <p class="about-fine">Source, issues and ideas: <a href="https://github.com/happytodev/cadence" target="_blank" rel="noopener">github.com/happytodev/cadence</a>. Trophy art derived from Noto Emoji (Apache 2.0) — see CREDITS.md. “Pomodoro” is a trademark of Francesco Cirillo; Cadence is not affiliated with him. No cookies, no analytics, no accounts.</p>
+  <p class="about-fine">Source, issues and ideas: <a href="https://github.com/happytodev/cadence" target="_blank" rel="noopener">github.com/happytodev/cadence</a>. Trophy art derived from Noto Emoji (Apache 2.0) — see CREDITS.md. No cookies, no analytics, no accounts.</p>
   <form method="dialog"><button class="btn small" type="submit" autofocus>Close</button></form>
 </dialog>
 

@@ -48,10 +48,10 @@
   <a class="back" href="./">← Open Cadence</a>
   <span class="eyebrow">Documentation</span>
   <h1>cadence, <em>one task at a time</em></h1>
-  <p class="tagline">One task, one pomodoro, one cube. Your work, visible.</p>
+  <p class="tagline">Turn your focus time into cubes. Spend them on trophies.</p>
 
   <p class="lead">Cadence is a free, open-source (MIT) focus timer that runs entirely in your browser:
-  pomodoros with an optional flow overflow, tasks estimated in pomodoros, projects in colour, and every
+  focus blocks with an optional flow overflow, tasks estimated in focus blocks, projects in colour, and every
   finished block turned into a cube you can spend on pixel-art trophies. Your sessions never leave your
   device unless you decide to sync them.</p>
 
@@ -84,7 +84,7 @@
     <li><strong>Overflow (flow mode)</strong> — when a focus block reaches zero and you are still in it, Cadence
       keeps counting the extra time and adds it to the session (pale cubes in the Cubes tray). You can leave
       overflow at any moment with <em>Take the break</em>.</li>
-    <li><strong>Partial blocks</strong> — leaving a block before the end records nothing: no pomodoro, no cube,
+    <li><strong>Partial blocks</strong> — leaving a block before the end records nothing: no focus block, no cube,
       no forecast consumed. This keeps the count honest.</li>
     <li><strong>Survives a reload</strong> — a running countdown is restored if you reload the page, close the
       window or wake the laptop.</li>
@@ -98,9 +98,9 @@
   <ul>
     <li><strong>Projects</strong> give a colour (16-colour palette) to a task; create one from the settings or
       straight from the add-task form (“＋ New project…”), where the palette is offered as well.</li>
-    <li><strong>Estimate</strong> — each task carries a number of pomodoros (− / + in the task row). The forecast
+    <li><strong>Estimate</strong> — each task carries a number of focus blocks (− / + in the task row). The forecast
       is a <strong>time budget</strong>: a task planned 2 × 25 min needs 50 real minutes of work. A block cut
-      across two tasks hands each one its real seconds; the minutes collect in a bank and every full pomodoro
+      across two tasks hands each one its real seconds; the minutes collect in a bank and every full focus block
       consumes one planned block (past the plan, the extra blocks pile up as “over plan”).</li>
     <li><strong>Working on</strong> — the strip under the timer shows the active task, its project, the pips
       (filled = done, outline = left, red = over plan, half = minutes banked) and the count that updates live
@@ -114,7 +114,7 @@
 
   <h2 id="cubes">Cubes and trophies</h2>
   <ul>
-    <li>One finished pomodoro = <strong>one cube</strong>, in the colour of the project that took most of the
+    <li>One finished focus block = <strong>one cube</strong>, in the colour of the project that took most of the
       block.</li>
     <li>The Cubes card shows them for Today, This month, This year or All time; hover a cube for its date
       (YYYY/MM/DD), project, duration and task (and the split when the block was shared).</li>
@@ -127,7 +127,7 @@
 
   <h2 id="scorecard">The scorecard</h2>
   <p><em>Scorecard</em> draws two PNGs in the browser — a 1200×630 card for the feed and a 1080×1920 story —
-  with your lifetime figures: pomodoros, hours, best streak, your three biggest trophies and how many of
+  with your lifetime figures: focus blocks, hours, best streak, your three biggest trophies and how many of
   the 51 you own. Everything is optional: a nickname, an avatar (shrunk to a round 160 px picture), and
   your <strong>Cadencer number</strong> (your rank among the people who share anonymous counts, asked from the
   server only when you click the button and only if sharing is on).</p>
@@ -143,7 +143,7 @@
       IndexedDB. Nothing is sent anywhere by default.</li>
     <li><strong>Export / Import JSON</strong> (Settings → Data) backs up or moves everything by hand — the file
       is yours, keep it in iCloud/Dropbox if you like.</li>
-    <li><strong>Community counters</strong> (Settings, off by default): one small ping per finished pomodoro
+    <li><strong>Community counters</strong> (Settings, off by default): one small ping per finished focus block
       saying how many and how long, plus a random device id stored only as a keyed hash. No task, no project,
       no IP kept. It feeds the public totals on <a href="https://cadence.happyto.dev">cadence.happyto.dev</a>.</li>
     <li><strong>Erase everything</strong> (Settings → Data) wipes the local database after a confirmation.</li>
@@ -171,7 +171,7 @@
   </ol>
   <h3>Afterwards</h3>
   <ul>
-    <li>Sync runs by itself: at start-up, about a second after each pomodoro, and every five minutes while the
+    <li>Sync runs by itself: at start-up, about a second after each focus block, and every five minutes while the
       app is open. <strong>Sync now</strong> forces it. <strong>Disconnect</strong> stops syncing on that device
       without touching its data.</li>
     <li>What syncs: tasks, projects, sessions (and therefore cubes, trophies and stats), the pinned quest, your

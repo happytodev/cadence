@@ -649,8 +649,9 @@ footer a { color: var(--muted); }
 .mascot-wrap { flex: 0 0 auto; margin: -2px 0 -4px 0; }
 .mascot-wrap[hidden] { display: none; }
 .mascot { display: block; overflow: visible; }
-.mascot .cube-body { fill: #a63d28; stroke: #7d2a1a; stroke-width: 1.6; }
-.mascot .limb { fill: #a63d28; stroke: #7d2a1a; stroke-width: 1.4; }
+/* Cuby wears the theme's accent, a touch lighter so the eyes and the mouth keep contrast */
+.mascot .cube-body { fill: color-mix(in srgb, var(--accent) 80%, #ffffff); stroke: color-mix(in srgb, var(--accent) 60%, #000000); stroke-width: 1.6; }
+.mascot .limb { fill: color-mix(in srgb, var(--accent) 80%, #ffffff); stroke: color-mix(in srgb, var(--accent) 60%, #000000); stroke-width: 1.4; }
 .mascot .sprout { fill: #9cc598; stroke: #5f8a3a; stroke-width: 1.4; }
 .mascot .spark { fill: #c08a2e; opacity: 0; }
 .mascot .zzz { fill: var(--muted); opacity: 0; }

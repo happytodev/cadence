@@ -514,7 +514,7 @@ footer {
     <div class="cubes-head">
       <div>
         <h2>Today's cubes</h2>
-        <span class="eyebrow" id="cubeSummary">0 pomodoros</span>
+        <span class="eyebrow" id="cubeSummary">0 focus blocks</span>
       </div>
       <button id="btnArrange" class="btn small" type="button">Arrange</button>
     </div>
@@ -532,7 +532,7 @@ footer {
     </div>
     <div class="theme-filter" id="themeFilter" role="tablist" aria-label="Collections"></div>
     <div id="trophyGrid"></div>
-    <p class="trophy-note">One finished pomodoro = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
+    <p class="trophy-note">One finished focus block = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
   </section>
 
   <aside class="side">
@@ -1700,7 +1700,7 @@ footer {
     if (S.quest) pourInto(trophy(S.quest));
     save(); panelsDirty = true; render();
   }
-  function spendOnQuest() {                    // a finished pomodoro feeds the pinned drawing
+  function spendOnQuest() {                    // a finished focus block feeds the pinned drawing
     if (!S.quest) return;
     const t = trophy(S.quest);
     if (!t) return;
@@ -2080,9 +2080,9 @@ footer {
           <button class="task-title" type="button" title="Use this task">${escapeHtml(t.title)}</button>
           <span class="task-meta">
             <span class="task-est">
-              <button class="est-btn" type="button" data-act="dec" aria-label="Fewer pomodoros">−</button>
+              <button class="est-btn" type="button" data-act="dec" aria-label="Fewer focus blocks">−</button>
               <span>${t.estimate} × ${S.settings.focus} min</span>
-              <button class="est-btn" type="button" data-act="inc" aria-label="More pomodoros">+</button>
+              <button class="est-btn" type="button" data-act="inc" aria-label="More focus blocks">+</button>
             </span>
             <select class="task-project" style="--c:${p.color}" aria-label="Project for ${escapeHtml(t.title)}">
               ${S.projects.map((pp) => `<option value="${pp.id}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
@@ -2273,7 +2273,7 @@ footer {
 
     const solid = cubes.filter((c) => !c.pale).length;
     const pale = cubes.length - solid;
-    $('#cubeSummary').textContent = `${solid} pomodoro${solid === 1 ? '' : 's'}${pale ? ' · ' + pale + ' overflow cube' + (pale === 1 ? '' : 's') : ''} · ${todayMinutes()} min`;
+    $('#cubeSummary').textContent = `${solid} focus block${solid === 1 ? '' : 's'}${pale ? ' · ' + pale + ' overflow cube' + (pale === 1 ? '' : 's') : ''} · ${todayMinutes()} min`;
 
     const btn = $('#btnArrange');
     btn.textContent = S.arranged ? 'Scatter' : 'Arrange';
