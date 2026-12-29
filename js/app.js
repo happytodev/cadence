@@ -245,7 +245,18 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
     S.sessions = rows.sort((a, b) => a.ts - b.ts);
     rows.forEach((r) => storedSessions.set(r.id, JSON.stringify(r)));
-    if (repairOrphanProjects()) save();
+    // a task that is both over plan and planned again: the over-plan blocks fold back
+    // into the plan (spent = done against the plan, over = beyond it)
+    let folded = false;
+    S.tasks.forEach((t) => {
+      while ((t.over || 0) > 0 && (t.estimate || 0) > 0) {
+        t.over -= 1;
+        t.spent = (t.spent || 0) + 1;
+        t.estimate -= 1;
+        folded = true;
+      }
+    });
+    if (repairOrphanProjects() || folded) save();
   }
 
   /* a focus started with no task kept the title of the task that became active later but
@@ -1429,13 +1440,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
     const max = Math.max(1, ...rows.map((r) => r.mins));
     const days = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+    const picked = S.ui.pickedDay || '';
     $('#bars').innerHTML = rows.map((r) => {
       const h = Math.max(2, Math.round((r.mins / max) * 56));
       const d = new Date(r.key + 'T12:00:00');
-      return `<div class="bar-col" title="${r.key}: ${r.mins} min">
+      return `<button type="button" class="bar-col${r.key === picked ? ' is-picked' : ''}${r.today ? ' is-today' : ''}" data-day="${r.key}" title="${r.key}: ${r.mins} min" aria-label="${r.key}: ${r.mins} min — show this day" aria-pressed="${r.key === picked}">
         <div class="bar${r.today ? ' is-today' : ''}" style="height:${h}px"></div>
         <span class="bar-day">${days[d.getDay()]}</span>
-      </div>`;
+      </button>`;
     }).join('');
 
     renderProjects();
@@ -1539,7 +1551,22 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     document.querySelectorAll('#timeTab .chip').forEach((c) => c.classList.toggle('is-on', c.dataset.tab === tab));
     document.querySelectorAll('#timeRange .chip').forEach((c) => c.classList.toggle('is-on', c.dataset.range === range));
 
-    const from = rangeStart(range);
+    const picked = /^\d{4}-\d{2}-\d{2}$/.test(S.ui.pickedDay || '') ? S.ui.pickedDay : '';
+    let from = rangeStart(range);
+    let to = Infinity;
+    if (range === 'day' && picked) {
+      from = new Date(picked + 'T00:00:00').getTime();
+      to = new Date(picked + 'T23:59:59.999').getTime();
+    }
+    const pickedEl = $('#timePicked');
+    if (pickedEl) {
+      const on = range === 'day' && picked;
+      pickedEl.hidden = !on;
+      if (on) {
+        pickedEl.textContent = new Date(picked + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+          + ' — click the bar again to go back to today';
+      }
+    }
     const totals = new Map();
     const add = (key, name, color, seconds) => {
       const cur = totals.get(key) || { name, color, seconds: 0 };
@@ -1548,7 +1575,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     };
 
     S.sessions.forEach((s) => {
-      if (s.ts < from) return;
+      if (s.ts < from || s.ts > to) return;
       const over = s.overflowSeconds != null ? s.overflowSeconds : (s.overflowMin || 0) * 60;
 
       if (Array.isArray(s.parts) && s.parts.length) {
@@ -2356,6 +2383,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const b = e.target.closest('[data-range]');
     if (!b || b.dataset.range === S.ui.timeRange) return;
     S.ui.timeRange = b.dataset.range;
+    S.ui.pickedDay = '';
     save(); panelsDirty = true; render();
   });
   $('#clearDone').addEventListener('click', (e) => {
@@ -2364,6 +2392,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     S.tasks.filter((t) => t.done).forEach((t) => S.deleted.tasks.push(t.id));
     S.tasks = S.tasks.filter((t) => !t.done);
     if (!S.tasks.some((t) => t.id === S.activeTaskId)) switchFocusTask((S.tasks[0] || {}).id || null);
+    save(); panelsDirty = true; render();
+  });
+  $('#bars').addEventListener('click', (e) => {
+    const b = e.target.closest('.bar-col');
+    if (!b || !b.dataset.day) return;
+    const k = b.dataset.day;
+    S.ui.pickedDay = S.ui.pickedDay === k ? '' : k;
+    if (S.ui.pickedDay) S.ui.timeRange = 'day';
     save(); panelsDirty = true; render();
   });
   $('#cubePeriods').addEventListener('click', (e) => {
@@ -2454,7 +2490,17 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       switchFocusTask(id);
     } else if (e.target.closest('.est-btn')) {
       const act = e.target.closest('.est-btn').dataset.act;
-      task.estimate = Math.min(12, Math.max(1, task.estimate + (act === 'inc' ? 1 : -1)));
+      if (act === 'inc') {
+        // putting the plan back up first takes back the blocks done beyond it
+        if ((task.over || 0) > 0) {
+          task.over -= 1;
+          task.spent = (task.spent || 0) + 1;
+        } else {
+          task.estimate = Math.min(12, (task.estimate || 0) + 1);
+        }
+      } else {
+        task.estimate = Math.max(1, (task.estimate || 0) - 1);
+      }
     } else return;
 
     task.updatedAt = Date.now();
@@ -3093,7 +3139,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v42';
+  const APP_VERSION = 'v43';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);

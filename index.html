@@ -63,7 +63,7 @@
       <p class="state" id="stateLine">Ready when you are.</p>
       <!-- Buddy, the cube mascot: idle, focusing, break, done -->
       <div class="mascot-wrap" data-gamif aria-hidden="true">
-        <svg id="mascot" class="mascot m-idle" viewBox="0 0 64 64" width="46" height="46">
+        <svg id="mascot" class="mascot m-idle" viewBox="0 0 64 64" width="66" height="66">
           <g class="body">
             <path class="sprout" d="M22 15 q3 -8 8 -9 q-1 6 1 9"/>
             <rect class="limb" x="4" y="28" width="7" height="13" rx="3.5"/>
@@ -163,7 +163,7 @@
         <div><div class="stat-figure" id="statSessions">0</div><span class="stat-label">sessions</span></div>
         <div><div class="stat-figure" id="statStreak">0</div><span class="stat-label">day streak</span></div>
       </div>
-      <div class="bars" id="bars" aria-hidden="true"></div>
+      <div class="bars" id="bars" role="group" aria-label="Focus over the last 7 days"></div>
       <div class="time-block">
         <div class="time-head">
           <div class="seg" id="timeTab" role="tablist" aria-label="Group by">
@@ -176,6 +176,7 @@
             <button class="chip" type="button" data-range="month">Month</button>
           </div>
         </div>
+        <p class="time-picked" id="timePicked" hidden></p>
         <ul class="time-list" id="timeList"></ul>
         <p class="time-empty" id="timeEmpty" hidden>No focus time in this period.</p>
       </div>
