@@ -871,6 +871,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
         chargeTaskTime(task.id, Math.round(seconds));
       }
       if (S.settings.shareCounts) queuePing(session);
+      if (S.profile && S.profile.cardUrl) window.setTimeout(() => republishCard(drawScorecard('landscape')), 1200);
       if (syncCfg() && !follower) window.setTimeout(() => syncNow(), 1500);
     }
     save();
@@ -1424,6 +1425,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   /* ---------- render: panels (tasks, stats, cubes) ---------- */
   function renderPanels() {
+    const sl = $('#settingsLine');
+    if (sl) {
+      const langName = (LANGS.find((l) => l.code === lang) || { name: 'English' }).name;
+      sl.textContent = S.settings.focus + ' min focus · ' + S.settings.short + '/' + S.settings.long + ' breaks · ' + langName;
+    }
     const rowHtml = (t) => {
       const p = proj(t.projectId || 'none');
       return `
@@ -2327,6 +2333,27 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   /* the scorecard dialog: an optional nickname, an optional avatar, an optional
      Cadencer number (asked from the counters server, only when sharing is on) */
+  let cardPushT = null;
+  /* the published PNG must always be the one the app draws now: when a card is online,
+     every redraw (new pomodoro, new name, new avatar) is pushed back to the server with
+     the delete token kept on this device */
+  function republishCard(png) {
+    if (!S.profile || !S.profile.cardUrl || !png) return;
+    let mine = null;
+    try { mine = JSON.parse(localStorage.getItem('cadence.card') || 'null'); } catch {}
+    if (!mine || !mine.id || !mine.token) return;
+    window.clearTimeout(cardPushT);
+    cardPushT = window.setTimeout(async () => {
+      try {
+        await fetch(STATS_BASE + '/v1/card.json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: png, id: mine.id, token: mine.token }),
+        });
+      } catch {}
+    }, 900);
+  }
+
   function refreshScorecard() {
     if (!$('#shareDlg').open) return;
     showOnline((S.profile && S.profile.cardUrl) || '');
@@ -2334,6 +2361,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     $('#scoreImg').src = wide;
     $('#scoreDl').href = wide;
     $('#storyDl').href = drawScorecard('story');
+    republishCard(wide);
   }
 
   $('#shareBtn').addEventListener('click', (e) => {
@@ -3387,7 +3415,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v58';
+  const APP_VERSION = 'v59';
   const STATS_BASE = 'https://cadence.happyto.dev';
   const outboxAll = () => new Promise((resolve) => {
     if (!db) return resolve([]);

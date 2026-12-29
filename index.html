@@ -171,8 +171,8 @@
     <p class="trophy-note">One finished pomodoro = one cube. Pin a drawing and every new cube is spent to fill one pixel of it (any colour fills any pixel); unpin to save cubes for later. Cubes are consumed, so pick what you collect. Cadencers share their scorecard with #Cadencers — nothing leaves this file unless you download it.</p>
   </details>
 
-  <section class="card stats" aria-label="Today">
-      <h2>Today</h2>
+  <section class="card stats" aria-label="Activity">
+      <h2>Activity</h2>
       <div class="stats-grid">
         <div><div class="stat-figure" id="statMinutes">0</div><span class="stat-label">min focused</span></div>
         <div><div class="stat-figure" id="statSessions">0</div><span class="stat-label">sessions</span></div>
@@ -200,7 +200,12 @@
 
     <section class="card settings" aria-label="Settings">
       <details id="settingsDetails">
-        <summary><h2>Settings</h2></summary>
+        <summary class="head-summary">
+          <div class="trophies-title">
+            <h2>Settings <span class="chev" aria-hidden="true">›</span></h2>
+            <span class="eyebrow" id="settingsLine"></span>
+          </div>
+        </summary>
         <div class="settings-grid">
           <div class="settings-col">
             <div class="set-row"><label for="setFocus">Focus</label><input id="setFocus" type="number" min="15" max="30" value="25"></div>

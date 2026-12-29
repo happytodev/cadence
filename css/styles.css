@@ -213,8 +213,9 @@ kbd {
 
 /* --- tasks --- */
 .tasks-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.tasks-head h2, .stats h2, .settings h2, .cubes h2, .sheet h2 {
-  margin: 0; font-family: var(--serif); font-weight: 400; font-size: 20px;
+/* every card title looks like “Hall of fame”: the same bold sans heading */
+.tasks-head h2, .stats h2, .settings h2, .cubes h2, .sheet h2, .trophies-head h2 {
+  margin: 0; font-family: var(--sans); font-weight: 700; font-size: 1.5em; letter-spacing: -.01em;
 }
 .task-form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .task-form input#taskProjectNew { flex: 1 1 100%; }
@@ -287,8 +288,12 @@ kbd {
   align-items: baseline; gap: 8px;
 }
 .settings summary::-webkit-details-marker { display: none; }
-.settings summary::after { content: "+"; font-family: var(--mono); color: var(--muted); }
-.settings details[open] summary::after { content: "–"; }
+details > summary.head-summary { cursor: pointer; list-style: none; display: flex; align-items: flex-start;
+  justify-content: space-between; gap: 12px; }
+details > summary.head-summary::-webkit-details-marker { display: none; }
+details > summary.head-summary .chev { display: inline-block; margin-left: 4px; font-family: var(--mono);
+  font-size: .7em; color: var(--muted); transition: transform .15s ease; }
+details[open] > summary.head-summary .chev { transform: rotate(90deg); }
 .set-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 8px 0; border-top: 1px solid var(--line-soft);
