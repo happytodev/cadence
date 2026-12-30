@@ -2658,6 +2658,40 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     payTip(n);
   });
   if ($('#tipCustom')) $('#tipCustom').addEventListener('input', tipEquiv);
+
+  /* the (i) bubble: 300 ms after a hover, on keyboard focus, or a tap — never the slow
+     native title; it stays inside the window and flips below when the top is short */
+  const infoTipEl = $('#infoTip');
+  let infoTipTimer = null;
+  function showInfoTip(on, immediate) {
+    const btn = $('#tipInfo');
+    if (!btn || !infoTipEl) return;
+    window.clearTimeout(infoTipTimer);
+    if (!on) { infoTipEl.hidden = true; return; }
+    const show = () => {
+      const text = btn.dataset.tip || '';
+      if (!text) return;
+      infoTipEl.textContent = text;
+      infoTipEl.hidden = false;
+      const r = btn.getBoundingClientRect();
+      const tr = infoTipEl.getBoundingClientRect();
+      let x = r.left + r.width / 2 - tr.width / 2;
+      let y = r.top - 10 - tr.height;
+      x = Math.max(10, Math.min(window.innerWidth - 10 - tr.width, x));
+      if (y < 10) y = Math.min(window.innerHeight - 10 - tr.height, r.bottom + 12);
+      infoTipEl.style.left = Math.round(x) + 'px';
+      infoTipEl.style.top = Math.round(y) + 'px';
+    };
+    if (immediate) show(); else infoTipTimer = window.setTimeout(show, 300);
+  }
+  if ($('#tipInfo')) {
+    $('#tipInfo').addEventListener('pointerenter', () => showInfoTip(true));
+    $('#tipInfo').addEventListener('pointerleave', () => showInfoTip(false));
+    $('#tipInfo').addEventListener('focus', () => showInfoTip(true, true));
+    $('#tipInfo').addEventListener('blur', () => showInfoTip(false));
+    $('#tipInfo').addEventListener('click', () => showInfoTip(true, true));
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#tipInfo')) showInfoTip(false); });
+  }
   $('#footerAbout').addEventListener('click', () => $('#aboutDlg').showModal());
   $('#welcomeOk').addEventListener('click', () => { S.ui.welcome = true; save(); updateWelcome(); });
   function updateWelcome() {
@@ -3619,7 +3653,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v75';
+  const APP_VERSION = 'v76';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -3765,8 +3799,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const text = custom >= (tipInfo.min || 10)
       ? X.custom(custom, fmtUsd(custom * rate))
       : X.equiv((tipInfo.amounts || []).map((n) => n + ' ★ ≈ ' + fmtUsd(n * rate)));
-    el.title = text;
+    el.dataset.tip = text;
     el.setAttribute('aria-label', text);
+    if (el.hasAttribute('title')) el.removeAttribute('title');   // our own bubble, 300 ms, not the browser's 2 s title
   }
 
   /* small monochrome marks, drawn inline: the link says its name, the mark just helps */
