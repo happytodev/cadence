@@ -301,7 +301,14 @@
     <button class="btn" type="button" data-stars="150">150 ★</button>
     <button class="btn ghost" type="button" data-stars="500">500 ★</button>
   </div>
+  <p class="tip-equiv" id="tipEquiv" hidden></p>
+  <div class="tip-custom">
+    <label class="eyebrow" for="tipCustom">Another amount</label>
+    <input id="tipCustom" type="number" min="10" max="10000" step="10" inputmode="numeric" placeholder="100">
+    <button class="btn small" id="tipCustomGo" type="button" data-custom="1">Give ★</button>
+  </div>
   <p class="tip-note" id="tipNote" role="status"></p>
+  <p class="tip-links" id="tipLinks" hidden></p>
   <form method="dialog"><button class="btn small" type="submit">Close</button></form>
 </dialog>
 

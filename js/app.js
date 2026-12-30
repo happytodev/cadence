@@ -2646,6 +2646,18 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const b = e.target.closest('[data-stars]');
     if (b) payTip(b.dataset.stars);
   });
+  if ($('#tipCustomGo')) $('#tipCustomGo').addEventListener('click', () => {
+    const input = $('#tipCustom');
+    const n = Math.round(Number(input && input.value));
+    const lo = (tipInfo && tipInfo.min) || 10, hi = (tipInfo && tipInfo.max) || 10000;
+    if (!isFinite(n) || n < lo || n > hi) {
+      const X = TIP_EXTRA[lang] || TIP_EXTRA.en;
+      tipNote(X.range(lo, hi), true);
+      return;
+    }
+    payTip(n);
+  });
+  if ($('#tipCustom')) $('#tipCustom').addEventListener('input', tipEquiv);
   $('#footerAbout').addEventListener('click', () => $('#aboutDlg').showModal());
   $('#welcomeOk').addEventListener('click', () => { S.ui.welcome = true; save(); updateWelcome(); });
   function updateWelcome() {
@@ -3607,7 +3619,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v73';
+  const APP_VERSION = 'v74';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -3705,6 +3717,72 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
         .map((n, i) => '<button class="btn' + (i === tipInfo.amounts.length - 1 ? ' ghost' : '') + '" type="button" data-stars="' + Number(n) + '">' + Number(n) + ' ★</button>')
         .join('');
     }
+    const input = $('#tipCustom');
+    if (input && tipInfo) {
+      input.min = String(tipInfo.min || 10);
+      input.max = String(tipInfo.max || 10000);
+      const X = TIP_EXTRA[lang] || TIP_EXTRA.en;
+      input.title = X.range(tipInfo.min || 10, tipInfo.max || 10000);
+    }
+    tipEquiv();
+    renderTipLinks();
+  }
+
+  const TIP_EXTRA = {
+    en: {
+      equiv: (list) => list.join(' · ') + ' for Cadence (Telegram pays 0.013 $ per ★; its checkout shows the exact price)',
+      custom: (n, usd) => n + ' ★ ≈ ' + usd,
+      others: 'Other ways to help',
+      range: (a, b) => 'from ' + a + ' to ' + b + ' ★',
+    },
+    fr: {
+      equiv: (list) => list.join(' · ') + ' pour Cadence (Telegram verse 0,013 $ par ★ ; sa caisse affiche le prix exact)',
+      custom: (n, usd) => n + ' ★ ≈ ' + usd,
+      others: 'Autres façons d’aider',
+      range: (a, b) => 'de ' + a + ' à ' + b + ' ★',
+    },
+    pl: {
+      equiv: (list) => list.join(' · ') + ' dla Cadence (Telegram wypłaca 0,013 $ za ★; jego kasa pokazuje dokładną cenę)',
+      custom: (n, usd) => n + ' ★ ≈ ' + usd,
+      others: 'Inne sposoby pomocy',
+      range: (a, b) => 'od ' + a + ' do ' + b + ' ★',
+    },
+  };
+
+  function fmtUsd(v) {
+    const loc = lang === 'fr' ? 'fr-FR' : lang === 'pl' ? 'pl-PL' : 'en-GB';
+    try { return new Intl.NumberFormat(loc, { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(v); }
+    catch { return '$' + v.toFixed(2); }
+  }
+
+  function tipEquiv() {
+    const el = $('#tipEquiv');
+    const X = TIP_EXTRA[lang] || TIP_EXTRA.en;
+    if (!el || !tipInfo || !tipInfo.rate) return;
+    const rate = Number(tipInfo.rate) || 0.013;
+    const input = $('#tipCustom');
+    const custom = input ? Number(input.value) : 0;
+    if (custom >= (tipInfo.min || 10)) {
+      el.hidden = false;
+      el.textContent = X.custom(custom, fmtUsd(custom * rate));
+      return;
+    }
+    el.hidden = false;
+    el.textContent = X.equiv((tipInfo.amounts || []).map((n) => n + ' ★ ≈ ' + fmtUsd(n * rate)));
+  }
+
+  function renderTipLinks() {
+    const el = $('#tipLinks');
+    if (!el) return;
+    // Telegram wants its Stars for anything paid inside a bot or a mini app: no external
+    // link there. The browser and the desktop app get the other ways too.
+    const links = (!tgApp && tipInfo && Array.isArray(tipInfo.links)) ? tipInfo.links : [];
+    if (!links.length) { el.hidden = true; el.textContent = ''; return; }
+    const X = TIP_EXTRA[lang] || TIP_EXTRA.en;
+    el.hidden = false;
+    el.innerHTML = escapeHtml(X.others) + ': ' + links
+      .map((l) => '<a href="' + escapeHtml(l.url) + '" target="_blank" rel="noopener">' + escapeHtml(l.name) + '</a>')
+      .join(' · ');
   }
 
   function tipNote(msg, error) {
@@ -3718,6 +3796,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const dlg = $('#tipDlg');
     if (!dlg) return;
     tipNote(message || '');
+    tipEquiv();
+    renderTipLinks();
     if (dlg.showModal) dlg.showModal();
     if (!tipInfo) loadTipInfo();
   }

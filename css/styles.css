@@ -883,3 +883,10 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .tip-note { min-height: 20px; margin: 8px 0 12px; font-size: 13px; color: var(--accent); }
 .tip-note.is-error { color: var(--fluo); }
 #btnTip { padding: 0; }
+
+.tip-equiv { font-family: var(--mono); font-size: 11px; color: var(--muted); margin: 6px 0 0; }
+.tip-custom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
+.tip-custom input { width: 92px; padding: 6px 8px; font-family: var(--mono); font-size: 13px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
+.tip-links { font-size: 13px; margin: 4px 0 10px; color: var(--muted); }
+.tip-links a { color: var(--accent); }
