@@ -28,8 +28,8 @@
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "shortDescription": "Cadence — focus timer, local-first",
-    "longDescription": "Cadence turns your focus time into cubes you spend on pixel-art trophies. Free, open source, MIT, local-first: sessions, tasks and trophies stay on your device.",
+    "shortDescription": "Cadence — focus timer for deep work",
+    "longDescription": "Cadence is a focus timer for deep work: one task at a time, focus blocks with an optional overflow when you're in the flow, every finished block stacked into a cube you spend on pixel-art trophies. Free, open source (MIT), local-first: sessions, tasks and trophies stay on your device.",
     "copyright": "MIT © Fred HappyToDev",
     "icon": [
       "icons/32x32.png",
