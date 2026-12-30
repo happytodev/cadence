@@ -591,69 +591,175 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     return need;
   }
 
-  /* ---------- cube physics: a square grain pile, deterministic ----------
-     A cube is a square, not a disc. The heap is a mound of 16px columns: a cube drops
-     around the middle, rolls down the slope while one of its neighbours is two levels
-     lower (the angle of repose of a heap of cubes), and settles flat on the top of the
-     column it lands in. Nothing floats and nothing leans: every resting cube is level
-     and sits on a full cube beneath it or on the floor. Cubes are laid down oldest
-     first, so a pile that is already there never moves when a new cube arrives. */
+  /* ---------- cube physics: a real 2D rigid-body pile, deterministic ----------
+     The cubes are thrown onto the tray like a handful of blocks: each newcomer leaves
+     the top with a random sideways speed, a random spin and a random tilt, bounces,
+     tumbles, topples off edges and settles wherever the contacts leave it. The solver
+     is impulse based on oriented squares (SAT, contact points at the overlapping
+     corners, restitution, Coulomb friction, positional correction), integrated at
+     120 Hz. Only the newcomer moves — the heap under it is static, so an existing pile
+     never rearranges when a cube lands. Every random draw comes from the cube id:
+     the same pile always falls the same way. */
   function simulatePile(cubes, fieldW, fieldH) {
-    const SZ = 16, PAD = 6;
-    // how wide the heap may grow: compact for a handful, then one step of ten cubes
-    const span = Math.max(SZ * 7, Math.min(fieldW - 2 * PAD, 560, Math.ceil(cubes.length / 10) * 10 * 8.5));
-    const cols = Math.max(4, Math.floor(span / SZ));
-    const OFFSET = Math.max(PAD, Math.round((fieldW - cols * SZ) / 2));
-    const baseY = fieldH - 2;                       // the floor surface
-    const maxStack = Math.max(1, Math.floor((fieldH - 4) / SZ));
+    const SZ = 16, H = SZ / 2, PAD = 6, G = 2400, DT = 1 / 120, REST = 0.3, MU = 0.5;
+    const INV_M = 1, INV_I = 1 / ((SZ * SZ + SZ * SZ) / 12);   // m = 1, I = m(w²+h²)/12
+    const floorY = fieldH - 2;
+    const wallMin = PAD + H, wallMax = fieldW - PAD - H;
+    if (wallMax <= wallMin) return [];
+    // the throw zone: compact for a handful, one step of ten cubes, centred
+    const zoneW = Math.max(SZ * 7, Math.min(fieldW - 2 * PAD, 560, Math.ceil(cubes.length / 10) * 10 * 8.5));
+    const zoneX = Math.max(PAD, Math.round((fieldW - zoneW) / 2));
+    const minX = Math.min(wallMax, zoneX + H), maxX = Math.max(minX + 1, Math.min(wallMax, zoneX + zoneW - H));
 
-    // the tray is finite: keep the newest cubes that can stand on it. A bridge takes
-    // two column slots for one cube, so a layout may overflow the tray: the oldest
-    // cube is dropped and the attempt runs again, until the tail fits.
-    const attempt = (list) => {
-      const hgt = new Array(cols).fill(0);          // cubes stacked in each column
-      const free = (c) => c >= 0 && c < cols && hgt[c] < maxStack;
+    const rng = (seed) => {
+      let a = seed >>> 0;
+      return () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+    const corners = (b) => {
+      const c = Math.cos(b.a), s = Math.sin(b.a);
+      return [[-H, -H], [H, -H], [H, H], [-H, H]].map(([dx, dy]) => ({ x: b.x + dx * c - dy * s, y: b.y + dx * s + dy * c }));
+    };
+    const inBox = (body, pt) => {
+      const c = Math.cos(body.a), s = Math.sin(body.a);
+      const lx = (pt.x - body.x) * c + (pt.y - body.y) * s;
+      const ly = -(pt.x - body.x) * s + (pt.y - body.y) * c;
+      return Math.abs(lx) <= H && Math.abs(ly) <= H;
+    };
+    const support = (body, ux, uy) => {
+      let best = null, bestDot = -Infinity;
+      for (const c of corners(body)) {
+        const d = c.x * ux + c.y * uy;
+        if (d > bestDot) { bestDot = d; best = c; }
+      }
+      return best;
+    };
+
+    // contacts of the moving cube b against a static cube o (normal points o → b)
+    const collide = (b, o) => {
+      const cb = Math.cos(b.a), sb = Math.sin(b.a), co = Math.cos(o.a), so = Math.sin(o.a);
+      const axes = [[cb, sb], [-sb, cb], [co, so], [-so, co]];
+      const dx = b.x - o.x, dy = b.y - o.y;
+      let minOv = Infinity, nx = 0, ny = 0;
+      for (const [ax, ay] of axes) {
+        const rb = H * (Math.abs(cb * ax + sb * ay) + Math.abs(-sb * ax + cb * ay));
+        const ro = H * (Math.abs(co * ax + so * ay) + Math.abs(-so * ax + co * ay));
+        const dist = dx * ax + dy * ay;
+        const ov = rb + ro - Math.abs(dist);
+        if (ov <= 0) return null;
+        if (ov < minOv) { minOv = ov; const sgn = dist < 0 ? -1 : 1; nx = ax * sgn; ny = ay * sgn; }
+      }
       const out = [];
-
-      for (const cube of list) {
-        const h = hash(cube.id);
-        const r1 = (h % 8192) / 8192, r2 = ((h >>> 13) % 512) / 512, r3 = ((h >>> 23) % 512) / 512;
-
-        // the stones fall around the middle, so the mound grows from the centre out
-        let col = Math.min(cols - 1, Math.max(0, Math.round((cols - 1) * (0.5 + (r1 - 0.5) * 0.4))));
-        if (!free(col)) {
-          let found = false;
-          for (let d = 1; d < cols && !found; d++) {
-            if (free(col - d)) { col -= d; found = true; }
-            else if (free(col + d)) { col += d; found = true; }
-          }
-          if (!found) return null;
-        }
-
-        // roll downhill: a cube will not rest where a neighbour is two levels lower
-        for (let guard = 0; guard < cols * 2; guard++) {
-          const here = hgt[col] + 1;
-          const cand = [];
-          if (col > 0 && free(col - 1) && hgt[col - 1] <= here - 2) cand.push(col - 1);
-          if (col < cols - 1 && free(col + 1) && hgt[col + 1] <= here - 2) cand.push(col + 1);
-          if (!cand.length) break;
-          col = cand.length === 1 ? cand[0] : (hgt[cand[0]] < hgt[cand[1]] ? cand[0] : hgt[cand[1]] < hgt[cand[0]] ? cand[1] : (r3 < 0.5 ? cand[0] : cand[1]));
-        }
-
-        const xc = OFFSET + col * SZ + SZ / 2;
-        out.push({ x: xc - SZ / 2, y: baseY - (hgt[col] + 1) * SZ, r: 0 });
-        hgt[col] += 1;
+      const add = (pt) => out.push({ nx, ny, px: pt.x, py: pt.y, depth: minOv });
+      for (const c of corners(b)) if (inBox(o, c)) add(c);
+      for (const c of corners(o)) if (inBox(b, c)) add(c);
+      if (!out.length) {
+        const pb = support(b, -nx, -ny), po = support(o, nx, ny);
+        add({ x: (pb.x + po.x) / 2, y: (pb.y + po.y) / 2 });
       }
       return out;
     };
 
-    let list = cubes;
-    let out = attempt(list);
-    for (let t = 0; t < 400 && out === null && list.length > 1; t++) {
-      list = list.slice(1);
-      out = attempt(list);
+    const solve = (b, contacts) => {
+      for (let it = 0; it < 10; it++) {
+        for (const ct of contacts) {
+          const rx = ct.px - b.x, ry = ct.py - b.y;
+          const vn = (b.vx - b.w * ry) * ct.nx + (b.vy + b.w * rx) * ct.ny;
+          if (vn >= 0) continue;
+          const rn = rx * ct.ny - ry * ct.nx;
+          const denom = INV_M + INV_I * rn * rn;
+          const j = (-(1 + REST) * vn) / denom;
+          b.vx += j * ct.nx * INV_M; b.vy += j * ct.ny * INV_M; b.w += rn * j * INV_I;
+          const tx = -ct.ny, ty = ct.nx;
+          const vt = (b.vx - b.w * ry) * tx + (b.vy + b.w * rx) * ty;
+          const rt = rx * ty - ry * tx;
+          let jt = -vt / (INV_M + INV_I * rt * rt);
+          const maxF = MU * j;
+          if (jt > maxF) jt = maxF; else if (jt < -maxF) jt = -maxF;
+          b.vx += jt * tx * INV_M; b.vy += jt * ty * INV_M; b.w += rt * jt * INV_I;
+        }
+      }
+      for (const ct of contacts) {
+        const d = Math.max(ct.depth - 0.05, 0) * 0.5;
+        b.x += ct.nx * d;
+        b.y += ct.ny * d;
+      }
+    };
+
+    const bodies = [];    // settled cubes, the static heap the next one lands on
+    const out = [];
+    for (const cube of cubes) {
+      const rnd = rng(hash(cube.id));
+      const b = {
+        x: minX + rnd() * (maxX - minX),
+        y: -H - rnd() * 36,
+        a: (rnd() - 0.5) * 1.6,
+        vx: (rnd() - 0.5) * 170,
+        vy: 0,
+        w: (rnd() - 0.5) * 14,
+      };
+      let rest = 0;
+      for (let step = 0; step < 700; step++) {
+        b.vy += G * DT;
+        b.vx *= 0.9995;
+        b.w *= 0.995;
+        b.x += b.vx * DT;
+        b.y += b.vy * DT;
+        b.a += b.w * DT;
+
+        const gather = () => {
+          const list = [];
+          for (const c of corners(b)) {
+            if (c.y > floorY) list.push({ nx: 0, ny: -1, px: c.x, py: c.y, depth: c.y - floorY });
+            if (c.x < wallMin) list.push({ nx: 1, ny: 0, px: c.x, py: c.y, depth: wallMin - c.x });
+            if (c.x > wallMax) list.push({ nx: -1, ny: 0, px: c.x, py: c.y, depth: c.x - wallMax });
+          }
+          for (const o of bodies) {
+            if (Math.abs(o.x - b.x) > SZ * 2.4 || Math.abs(o.y - b.y) > SZ * 2.4) continue;
+            const hit = collide(b, o);
+            if (hit) list.push(...hit);
+          }
+          return list;
+        };
+
+        let contacts = gather();
+        if (contacts.length) solve(b, contacts);
+
+        // push the leftover overlap out by moving the cube (never by adding speed:
+        // a bias inside the impulse loop multiplies per iteration and the cube flies)
+        for (let k = 0; k < 4; k++) {
+          const cs2 = gather();
+          if (!cs2.length) break;
+          let moved = 0;
+          for (const ct of cs2) {
+            const d = Math.max(ct.depth - 0.04, 0) * 0.55;
+            b.x += ct.nx * d;
+            b.y += ct.ny * d;
+            moved = Math.max(moved, d);
+          }
+          if (moved < 0.02) break;
+        }
+        contacts = gather();
+        const deep = contacts.reduce((m, c) => Math.max(m, c.depth), 0);
+        // asleep only when at least two contact points hold it and barely any overlap is
+        // left: a cube balanced on a single corner is unstable and keeps tipping
+        if (contacts.length >= 2 && deep < 0.9 && Math.abs(b.vx) < 5 && Math.abs(b.vy) < 5 && Math.abs(b.w) < 0.1) rest++; else rest = 0;
+        if (rest > 16) break;
+      }
+      if (Math.abs(b.w) < 0.06) b.w = 0;
+      if (b.y - H < 0) continue;                    // no room left in the tray: this one stays out
+      bodies.push({ x: b.x, y: b.y, a: b.a });
+      // a square looks the same every quarter turn: keep the angle in (-45°, 45°]
+      const deg = (b.a * 180) / Math.PI;
+      const r = ((((deg + 45) % 90) + 90) % 90) - 45;
+      out.push({ id: cube.id, x: b.x - H, y: b.y - H, r });
     }
-    return out || [];
+    return out;
   }
 
   /* how many cubes the tray can visibly hold at this size */
@@ -1283,12 +1389,18 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const nSpent = Math.min(spent, BUDGET - nOver);
     const nLeft = Math.min(left, BUDGET - nOver - nSpent);
 
-    const pips = [];
-    for (let i = 0; i < nSpent; i++) pips.push('<b></b>');
+    // two lines: the plan on one (done solid, left hollow), the over-plan cubes on the
+    // second, grouped by packets of three so they can be counted at a glance
+    const planned = [];
+    for (let i = 0; i < nSpent; i++) planned.push('<b></b>');
     for (let i = 0; i < nLeft; i++) {
-      pips.push(i === 0 && part ? `<b class="off is-part" style="--b:${part.toFixed(3)}"></b>` : '<b class="off"></b>');
+      planned.push(i === 0 && part ? `<b class="off is-part" style="--b:${part.toFixed(3)}"></b>` : '<b class="off"></b>');
     }
-    for (let i = 0; i < nOver; i++) pips.push('<b class="over"></b>');
+    const overGroups = [];
+    for (let g = 0; g < nOver; g += 3) {
+      const n = Math.min(3, nOver - g);
+      overGroups.push('<span class="pip-grp">' + '<b class="over"></b>'.repeat(n) + '</span>');
+    }
 
     const bits = [];
     if (total) bits.push(`${spent} of ${total} done`);
@@ -1297,7 +1409,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (over) bits.push(`+${over} over plan`);
     if (spent + over + left > BUDGET) bits.push(`+${spent + over + left - BUDGET} more`);
 
-    el.innerHTML = `<span>${bits.join(' · ') || 'no estimate'}</span>` + (pips.length ? `<span class="pips">${pips.join('')}</span>` : '');
+    const pips = (planned.length ? `<span class="pip-line">${planned.join('')}</span>` : '')
+      + (overGroups.length ? `<span class="pip-line is-over">${overGroups.join('')}</span>` : '');
+    el.innerHTML = `<span>${bits.join(' · ') || 'no estimate'}</span>` + (pips ? `<span class="pips">${pips}</span>` : '');
   }
 
   /* ---------- render: panels (tasks, stats, cubes) ---------- */
@@ -1323,8 +1437,15 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       const nOv = Math.min(over, CAP - nIn);
       const many = inside + over > CAP ? `+${inside + over - CAP} more · ` : '';
       const label = `${many}${inside} focus block${inside === 1 ? '' : 's'} done in the plan` + (over ? `, +${over} over plan` : '');
+      const groups = [];
+      for (let g = 0; g < nOv; g += 3) {
+        const n = Math.min(3, nOv - g);
+        groups.push('<span class="pip-grp">' + '<b class="over"></b>'.repeat(n) + '</span>');
+      }
       return `<span class="task-cubes" style="--pc:${safeColor(p.color)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">`
-        + '<b></b>'.repeat(nIn) + '<b class="over"></b>'.repeat(nOv) + '</span>';
+        + (nIn ? `<span class="pip-line">${'<b></b>'.repeat(nIn)}</span>` : '')
+        + (groups.length ? `<span class="pip-line is-over">${groups.join('')}</span>` : '')
+        + '</span>';
     };
 
     const rowHtml = (t) => {
@@ -1722,8 +1843,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (!grid) {
       // the simulation keeps the newest cubes it can fit; the rest stay out of the tray
       const items = simulatePile(shown, w, h);
-      shown = shown.slice(shown.length - items.length);
-      pile = items;
+      const byId = new Map(items.map((it) => [it.id, it]));
+      shown = shown.filter((c) => byId.has(c.id));
+      pile = shown.map((c) => byId.get(c.id));
       if (inFlight && prevPile && prevPile.size) {
         // a cube is on its way down: the heap must not move before it lands. Existing cubes
         // stay exactly where they were, the newcomer waits unnoticed at its resting place,
@@ -1786,6 +1908,24 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           );
         } catch {}
       });
+    }
+
+    // the tray takes its final height one paint later (the flex row above it settles):
+    // re-simulate on the next frame when the box moved, so the first boot is never
+    // drawn for a taller tray — the ResizeObserver does the same, this is the safety net
+    if (!grid) {
+      const recheck = () => {
+        const f = $('#cubeField');
+        if (!f || S.arranged) return;
+        if (Math.abs(f.clientHeight - lastPileBox.h) > 1 || Math.abs(f.clientWidth - lastPileBox.w) > 1) {
+          lastCubeSig = '';
+          panelsDirty = true;
+          render();
+        }
+      };
+      window.requestAnimationFrame(recheck);
+      window.setTimeout(recheck, 400);
+      window.setTimeout(recheck, 1200);
     }
 
     // a cube that just arrived: the bar shrinks to one cube, Cuby catches it and lets it
@@ -3651,7 +3791,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v82';
+  const APP_VERSION = 'v83';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
