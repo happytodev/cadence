@@ -88,7 +88,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   /* ---------- storage: IndexedDB, local-first (SPEC §9) ---------- */
   const DB_NAME = 'cadence';
-  const DB_VERSION = 2;
+  const DB_VERSION = 3;
   let db = null;
 
   function openDb() {
@@ -100,6 +100,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
         if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta');
         if (!d.objectStoreNames.contains('sessions')) d.createObjectStore('sessions', { keyPath: 'id' });
       if (!d.objectStoreNames.contains('outbox')) d.createObjectStore('outbox', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('keys')) d.createObjectStore('keys');
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
@@ -518,7 +519,15 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const m = Math.floor(total / 60), s = total % 60;
     return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
   };
-  const escapeHtml = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* An imported backup is a file from outside: ids, colours and numbers are validated
+     before they reach the DOM (escaped at the sink as well). */
+  const COLOUR_RE = /^#[0-9a-fA-F]{6}$/;
+  const safeColor = (c) => (COLOUR_RE.test(String(c || '')) ? String(c) : '#8b8578');
+  const safeInt = (v, lo, hi, d = 0) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d; };
+  const safeId = (v) => String(v == null ? '' : v).replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40);
+  const safeText = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, max);
+  const num = (v) => safeInt(v, -99999, 99999, 0);
 
   /* ---------- trophies (pixel art made of coloured cubes) ---------- */
   // Every pixel is a cube colour taken from the 16-colour palette; a trophy unlocks
@@ -1444,7 +1453,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const rowHtml = (t) => {
       const p = proj(t.projectId || 'none');
       return `
-        <li class="task${t.done ? ' is-done' : ''}${t.id === S.activeTaskId ? ' is-active' : ''}" data-id="${t.id}">
+        <li class="task${t.done ? ' is-done' : ''}${t.id === S.activeTaskId ? ' is-active' : ''}" data-id="${escapeHtml(String(t.id))}">
           <button class="task-check" type="button" aria-label="${t.done ? 'Mark not done' : 'Mark done'}">${t.done ? '✓' : ''}</button>
           ${t.id === renamingId
             ? `<input class="task-rename" type="text" value="${escapeHtml(t.title)}" maxlength="120" aria-label="Rename task">`
@@ -1453,13 +1462,13 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           <span class="task-meta">
             <span class="task-est">
               <button class="est-btn" type="button" data-act="dec" aria-label="Fewer focus blocks">−</button>
-              <button class="task-est-n" type="button" data-act="hist" title="Planned: ${t.estimate || 0} × ${S.settings.focus} min · ${t.spent || 0} done${t.over ? ' · +' + t.over + ' over plan' : ''} — click for the history">${(t.estimate || 0) === 0 ? 'plan done' : t.estimate + ' × ' + S.settings.focus + ' min'}</button>
-              ${(t.spent || 0) > 0 ? `<span class="task-spent" title="Focus blocks finished on this task inside its plan">${t.spent} done</span>` : ''}
-              ${t.over ? `<span class="task-over" title="Focus blocks spent on this task beyond its plan">+${t.over} over plan</span>` : ''}
+              <button class="task-est-n" type="button" data-act="hist" title="Planned: ${num(t.estimate)} × ${num(S.settings.focus)} min · ${num(t.spent)} done${num(t.over) ? ' · +' + num(t.over) + ' over plan' : ''} — click for the history">${num(t.estimate) === 0 ? 'plan done' : num(t.estimate) + ' × ' + num(S.settings.focus) + ' min'}</button>
+              ${(t.spent || 0) > 0 ? `<span class="task-spent" title="Focus blocks finished on this task inside its plan">${num(t.spent)} done</span>` : ''}
+              ${t.over ? `<span class="task-over" title="Focus blocks spent on this task beyond its plan">+${num(t.over)} over plan</span>` : ''}
               <button class="est-btn" type="button" data-act="inc" aria-label="More focus blocks">+</button>
             </span>
-            <select class="task-project" style="--c:${p.color}" aria-label="Project for ${escapeHtml(t.title)}">
-              ${S.projects.map((pp) => `<option value="${pp.id}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
+            <select class="task-project" style="--c:${safeColor(p.color)}" aria-label="Project for ${escapeHtml(t.title)}">
+              ${S.projects.map((pp) => `<option value="${escapeHtml(String(pp.id))}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
             </select>
           </span>
         </li>`;
@@ -1576,7 +1585,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const gap = Math.max(0.3, Math.round(cell / 14 * 100) / 100), rad = cell >= 6 ? 2 : 0;
     const state = unlocked ? 'unlocked' : (pinned ? 'collecting · ' + pct + '%' : pct + '% collected');
     const action = unlocked ? '' :
-      `<button class="btn small pin${pinned ? ' is-on' : ''}" data-pin="${t.id}" type="button">${pinned ? 'Stop' : 'Collect'}</button>`;
+      `<button class="btn small pin${pinned ? ' is-on' : ''}" data-pin="${escapeHtml(String(t.id))}" type="button">${pinned ? 'Stop' : 'Collect'}</button>`;
     return `<article class="trophy${unlocked ? ' is-unlocked' : ' is-locked'}${pinned ? ' is-pinned' : ''}">
       <div class="trophy-stage"><div class="trophy-art" style="--cols:${t.art[0].length};--cell:${cell}px;--gap:${gap}px;--rad:${rad}px">${cells}</div></div>
       <div class="trophy-meta">
@@ -1698,9 +1707,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const max = rows.length ? rows[0].seconds : 1;
     list.innerHTML = rows.slice(0, 8).map((r) => `
       <li class="time-row">
-        <i class="time-dot" style="--c:${r.color}"></i>
+        <i class="time-dot" style="--c:${safeColor(r.color)}"></i>
         <span class="time-name">${escapeHtml(r.name)}</span>
-        <span class="time-bar"><b style="width:${Math.max(3, Math.round((r.seconds / max) * 100))}%;--c:${r.color}"></b></span>
+        <span class="time-bar"><b style="width:${safeInt(Math.max(3, Math.round((r.seconds / max) * 100)), 0, 100)}%;--c:${safeColor(r.color)}"></b></span>
         <span class="time-val">${fmtDur(r.seconds)}</span>
       </li>`).join('');
   }
@@ -1713,7 +1722,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (newTaskProject !== '__new' && !S.projects.some((p) => p.id === newTaskProject)) newTaskProject = 'none';
 
     sel.innerHTML = S.projects.map((p) =>
-      `<option value="${p.id}"${p.id === newTaskProject ? ' selected' : ''}>${escapeHtml(p.name)}</option>`
+      `<option value="${escapeHtml(String(p.id))}"${p.id === newTaskProject ? ' selected' : ''}>${escapeHtml(p.name)}</option>`
     ).join('') + `<option value="__new"${newTaskProject === '__new' ? ' selected' : ''}>＋ New project…</option>`;
     sel.value = newTaskProject;
 
@@ -1741,15 +1750,15 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   function renderProjects() {
     $('#projList').innerHTML = S.projects.map((p) => `
-      <li class="proj-row" data-id="${p.id}">
-        <input class="proj-color" type="color" value="${p.color}" aria-label="Colour for ${escapeHtml(p.name)}"${p.locked ? ' disabled' : ''}>
+      <li class="proj-row" data-id="${escapeHtml(String(p.id))}">
+        <input class="proj-color" type="color" value="${safeColor(p.color)}" aria-label="Colour for ${escapeHtml(p.name)}"${p.locked ? ' disabled' : ''}>
         <input class="proj-name" type="text" value="${escapeHtml(p.name)}" maxlength="20"${p.locked ? ' disabled' : ''}>
         ${p.locked
           ? '<span class="eyebrow">default</span>'
           : '<button class="proj-del" type="button" aria-label="Delete project">×</button>'}
       </li>`).join('');
     $('#projPalette').innerHTML = PALETTE.map((p) =>
-      `<button class="proj-swatch${p.color === newProjColor ? ' is-on' : ''}" type="button" data-color="${p.color}" style="--c:${p.color}" aria-label="${p.name}" title="${p.name}"></button>`
+      `<button class="proj-swatch${p.color === newProjColor ? ' is-on' : ''}" type="button" data-color="${p.color}" style="--c:${safeColor(p.color)}" aria-label="${p.name}" title="${p.name}"></button>`
     ).join('');
   }
 
@@ -1852,7 +1861,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     }
 
     field.innerHTML = shown.map((c, i) => {
-      let style = `--c:${c.color}`;
+      let style = `--c:${safeColor(c.color)}`;
       if (!grid) style += `;--x:${pile[i].x.toFixed(1)}px;--y:${pile[i].y.toFixed(1)}px;--r:${pile[i].r.toFixed(1)}deg`;
       if (inFlight && prevPile && !prevPile.has(c.id)) style += ';opacity:0';
       return `<span class="cube${c.pale ? ' is-pale' : ''}" data-id="${c.id}" data-tip="${escapeHtml(c.tip)}" style="${style}"></span>`;
@@ -1980,9 +1989,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const cubes = cubesFor(cubePeriod());
     const items = S.projects.map((p) => {
       const n = cubes.filter((c) => !c.pale && c.projectId === p.id).length;
-      return `<span class="legend-item${n ? '' : ' is-zero'}"><i style="--c:${p.color}"></i>${escapeHtml(p.name)}${n ? ' ×' + n : ''}</span>`;
+      return `<span class="legend-item${n ? '' : ' is-zero'}"><i style="--c:${safeColor(p.color)}"></i>${escapeHtml(p.name)}${n ? ' ×' + n : ''}</span>`;
     }).join('');
-    const pale = S.projects.slice(1, 4).map((p) => `<i class="is-pale" style="--c:${p.color}"></i>`).join('');
+    const pale = S.projects.slice(1, 4).map((p) => `<i class="is-pale" style="--c:${safeColor(p.color)}"></i>`).join('');
     $('#cubeLegend').innerHTML = items +
       `<span class="legend-item">${pale}overflow (same project colour, paler)</span>`;
   }
@@ -3205,18 +3214,112 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     let parsed;
     try { parsed = JSON.parse(await file.text()); } catch { alert('That file is not valid JSON.'); return; }
     const src = parsed && parsed.data ? parsed.data : parsed;
-    if (!src || typeof src !== 'object') { alert('That file does not look like a Cadence backup.'); return; }
+    if (!src || typeof src !== 'object' || Array.isArray(src)) { alert('That file does not look like a Cadence backup.'); return; }
     if (!confirm('Replace all current Cadence data with this backup?')) return;
     const fresh = emptyState();
+
+    // A backup is a file from outside: every field is typed here (an unseen id or colour
+    // is replaced, not trusted), and the renderer escapes what it prints as well.
+    const pick = (v, d) => (typeof v === 'string' && /^[a-z0-9_-]{1,24}$/i.test(v) ? v : d);
+    const srcProjects = Array.isArray(src.projects) && src.projects.length ? src.projects.slice(0, 60) : null;
+    const projects = (srcProjects || fresh.projects).map((raw, i) => {
+      const pr = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      const id = safeId(pr.id) || ('p' + (Date.now() + i).toString(36));
+      const out = { id, name: safeText(pr.name, 20) || 'Project', color: safeColor(pr.color) };
+      if (pr.locked) out.locked = true;
+      return out;
+    });
+    const projId = new Map();
+    if (srcProjects) srcProjects.forEach((raw, i) => { if (raw && raw.id != null && projects[i]) projId.set(String(raw.id), projects[i].id); });
+    const knownProj = new Set(projects.map((x) => x.id));
+
+    const tasks = (Array.isArray(src.tasks) ? src.tasks : []).slice(0, 5000).map((raw, i) => {
+      const t = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      const id = safeId(t.id) || String(Date.now() + i);
+      const pid = projId.get(String(t.projectId)) || safeId(t.projectId);
+      const hist = (Array.isArray(t.hist) ? t.hist : []).slice(-200).map((rawH) => {
+        const h = rawH && typeof rawH === 'object' ? rawH : {};
+        return { ts: safeInt(h.ts, 0, 9e15, 0), d: safeInt(h.d, -1000, 1000, 0), to: safeInt(h.to, 0, 9999, 0), how: safeText(h.how, 20) };
+      });
+      return {
+        id,
+        title: safeText(t.title, 120) || 'Task',
+        estimate: safeInt(t.estimate, 0, 500, 1),
+        done: !!t.done,
+        projectId: knownProj.has(pid) ? pid : 'none',
+        updatedAt: safeInt(t.updatedAt, 0, 9e15, 0) || safeInt(id, 0, 9e15, 0),
+        spent: safeInt(t.spent, 0, 99999, 0),
+        over: safeInt(t.over, 0, 99999, 0),
+        hist,
+      };
+    });
+    const taskIds = new Set(tasks.map((t) => String(t.id)));
+
+    const sessions = (Array.isArray(src.sessions) ? src.sessions : []).slice(-50000)
+      .filter((x) => x && typeof x === 'object' && !Array.isArray(x) && x.id != null)
+      .map((x) => ({ ...JSON.parse(JSON.stringify(x)), id: safeId(x.id).slice(0, 60) || String(Math.random()).slice(2) }));
+
+    const filled = {};
+    if (src.filled && typeof src.filled === 'object' && !Array.isArray(src.filled)) {
+      for (const [k, v] of Object.entries(src.filled).slice(0, 500)) {
+        const key = safeId(k);
+        const n = safeInt(v, 0, 99999, 0);
+        if (key && n > 0) filled[key] = n;
+      }
+    }
+
+    const st = src.settings && typeof src.settings === 'object' && !Array.isArray(src.settings) ? src.settings : {};
+    const settings = {
+      ...fresh.settings,
+      focus: safeInt(st.focus, 1, 180, fresh.settings.focus),
+      short: safeInt(st.short, 1, 60, fresh.settings.short),
+      long: safeInt(st.long, 1, 120, fresh.settings.long),
+      cycles: safeInt(st.cycles, 1, 12, fresh.settings.cycles),
+      autoBreak: !!st.autoBreak,
+      autoFocus: !!st.autoFocus,
+      overflowOn: st.overflowOn !== false,
+      sound: st.sound !== false,
+      gamification: st.gamification !== false,
+      shareCounts: !!st.shareCounts,
+      lang: LANGS.some((l) => l.code === st.lang) ? st.lang : '',
+    };
+
+    const u = src.ui && typeof src.ui === 'object' && !Array.isArray(src.ui) ? src.ui : {};
+    const ui = {
+      ...fresh.ui,
+      theme: THEMES.some((th) => th.id === u.theme) ? u.theme : fresh.ui.theme,
+      accent: PALETTE.some((pl) => pl.id === u.accent) ? u.accent : fresh.ui.accent,
+      trophyTheme: pick(u.trophyTheme, fresh.ui.trophyTheme),
+      cubePeriod: pick(u.cubePeriod, fresh.ui.cubePeriod),
+      timeTab: pick(u.timeTab, fresh.ui.timeTab),
+      timeRange: pick(u.timeRange, fresh.ui.timeRange),
+    };
+
+    const rawProfile = src.profile && typeof src.profile === 'object' && !Array.isArray(src.profile) ? src.profile : null;
+    const avatarOk = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]{20,200000}$/;
+    const profile = rawProfile ? {
+      name: safeText(rawProfile.name, 40),
+      avatar: avatarOk.test(String(rawProfile.avatar || '')) ? String(rawProfile.avatar) : '',
+      rank: safeInt(rawProfile.rank, 0, 1e9, 0),
+      cardUrl: /^https:\/\/cadence\.happyto\.dev\/c\/[a-z0-9]{6,12}$/.test(String(rawProfile.cardUrl || '')) ? String(rawProfile.cardUrl) : '',
+    } : null;
+
+    const active = safeId(src.activeTaskId);
+    const quest = typeof src.quest === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(src.quest) ? src.quest : null;
+
     S = {
       ...fresh,
-      ...src,
-      settings: { ...fresh.settings, ...(src.settings || {}) },
-      ui: { ...fresh.ui, ...(src.ui || {}) },
-      projects: Array.isArray(src.projects) && src.projects.length ? src.projects : fresh.projects,
-      tasks: Array.isArray(src.tasks) ? src.tasks : [],
-      sessions: Array.isArray(src.sessions) ? src.sessions : [],
-      filled: src.filled && typeof src.filled === 'object' ? src.filled : {},
+      settings,
+      ui,
+      projects,
+      tasks,
+      sessions,
+      filled,
+      quest,
+      questAt: safeInt(src.questAt, 0, 9e15, 0),
+      profile,
+      activeTaskId: taskIds.has(active) ? tasks.find((t) => String(t.id) === active).id : null,
+      cycle: safeInt(src.cycle, 0, 12, 0),
     };
     if (db) { await idbClear('sessions'); await idbClear('meta'); }
     storedSessions.clear();
@@ -3311,14 +3414,17 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   const normCode = (s) => (s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const b64enc = (buf) => { let out = ''; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i++) out += String.fromCharCode(b[i]); return btoa(out); };
   const b64dec = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+  const syncKeyPut = (key) => idbPut('keys', key, 'sync');
+  const syncKeyGet = () => idbGet('keys', 'sync');
+  const syncKeyDel = () => idbDel('keys', 'sync');
 
   async function syncDerive(pass, code) {
     const enc = new TextEncoder();
     const salt = await crypto.subtle.digest('SHA-256', enc.encode('cadence-sync:' + normCode(code)));
     const material = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveKey']);
-    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 300000, hash: 'SHA-256' }, material,
-      { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']);
-    return b64enc(await crypto.subtle.exportKey('raw', key));
+    // the key is not extractable: it lives in IndexedDB as a CryptoKey, never as a string
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 300000, hash: 'SHA-256' }, material,
+      { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
   async function syncImportKey(rawB64) {
     return crypto.subtle.importKey('raw', b64dec(rawB64), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -3560,7 +3666,15 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     syncing = true;
     try {
       setSyncStatus('Syncing…');
-      const key = await syncImportKey(cfg.raw);
+      let key = await syncKeyGet();
+      if (!key && cfg.raw) {
+        // older installs kept the raw key in localStorage: import it once, then forget it
+        key = await syncImportKey(cfg.raw);
+        await syncKeyPut(key);
+        const { raw, ...rest } = cfg;
+        setSyncCfg(rest);
+      }
+      if (!key) throw new Error('no sync key on this device — type the secret phrase again');
       const got = await syncCall({ code: cfg.code, op: 'get' });
       if (got.status !== 200 || !got.json) throw new Error('pull ' + got.status);
       let remote = null;
@@ -3615,7 +3729,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (norm.length !== 12) { setSyncStatus('A sync code has 12 characters.'); return; }
     if (!pass || pass.length < 8) { setSyncStatus('Use a secret phrase of at least 8 characters.'); return; }
     setSyncStatus('Deriving the key…');
-    const raw = await syncDerive(pass, norm);
+    const derivedKey = await syncDerive(pass, norm);
 
     // joining: the vault must already exist and the phrase must open it. A mistyped code
     // used to create a second, empty vault and report a happy “Synced · 0 sessions”.
@@ -3627,14 +3741,15 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
         return;
       }
       try {
-        await syncDecrypt(await syncImportKey(raw), got.json.blob);
+        await syncDecrypt(derivedKey, got.json.blob);
       } catch {
         setSyncStatus('Wrong secret phrase for this code.');
         return;
       }
     }
 
-    setSyncCfg({ code: norm, raw, version: 0, lastSync: 0 });
+    await syncKeyPut(derivedKey);
+    setSyncCfg({ code: norm, version: 0, lastSync: 0 });
     refreshSyncUi();
     await syncNow(true);
   }
@@ -3651,13 +3766,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     $('#syncNow').addEventListener('click', () => syncNow(true));
     $('#syncOff').addEventListener('click', () => {
       setSyncCfg(null);
+      syncKeyDel();
       refreshSyncUi();
       setSyncStatus('This device is disconnected from sync — its data stays here.');
     });
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v78';
+  const APP_VERSION = 'v79';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
