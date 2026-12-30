@@ -591,215 +591,69 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     return need;
   }
 
-  /* ---------- cube physics: axis-aligned squares, deterministic ----------
-     A cube is a square, not a disc: two cubes side by side leave no gap between them,
-     so a falling cube lands on their top instead of wedging in the middle. A cube whose
-     centre comes to rest past the edge of its support tips over, slips beside it and
-     falls to the floor. Cubes are laid down oldest first, so a pile that is already
-     there never moves when a new cube arrives — unless the newcomer lands on a cube that
-     was itself sitting on the edge of its support: that one loses its balance, and it
-     and the cubes resting on it fall again. */
+  /* ---------- cube physics: a square grain pile, deterministic ----------
+     A cube is a square, not a disc. The heap is a mound of 16px columns: a cube drops
+     around the middle, rolls down the slope while one of its neighbours is two levels
+     lower (the angle of repose of a heap of cubes), and settles flat on the top of the
+     column it lands in. Nothing floats and nothing leans: every resting cube is level
+     and sits on a full cube beneath it or on the floor. Cubes are laid down oldest
+     first, so a pile that is already there never moves when a new cube arrives. */
   function simulatePile(cubes, fieldW, fieldH) {
-    const SZ = 16, HALF = SZ / 2, PAD = 6, SKIN = 1.2;
-    // the tray widens ten cubes at a time: a small heap stays compact, and a heap only
-    // settles again when it crosses a step (not on every new cube)
-    const ZONE = Math.max(SZ * 7, Math.min(fieldW - 2 * PAD, 560, Math.ceil(cubes.length / 10) * 10 * 8.5));
-    const OFFSET = Math.max(PAD, Math.round((fieldW - ZONE) / 2));
-    const minX = OFFSET + HALF, maxX = OFFSET + ZONE - HALF;
-    const floorY = fieldH - 2 - HALF;
-    const g = 2400, dt = 1 / 120, STEPS = 170;
+    const SZ = 16, PAD = 6;
+    // how wide the heap may grow: compact for a handful, then one step of ten cubes
+    const span = Math.max(SZ * 7, Math.min(fieldW - 2 * PAD, 560, Math.ceil(cubes.length / 10) * 10 * 8.5));
+    const cols = Math.max(4, Math.floor(span / SZ));
+    const OFFSET = Math.max(PAD, Math.round((fieldW - cols * SZ) / 2));
+    const baseY = fieldH - 2;                       // the floor surface
+    const maxStack = Math.max(1, Math.floor((fieldH - 4) / SZ));
 
-    const dropOne = (id, placed) => {
-      const h = hash(id);
-      const rx = (h % 8192) / 8192, ry = ((h >>> 13) % 512) / 512;
-      const b = { x: minX + rx * (maxX - minX), y: -SZ - ry * 110, vx: 0, vy: 0 };
-      let rest = 0;
-
-      for (let s = 0; s < STEPS; s++) {
-        b.vy += g * dt;
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-
-        if (b.x < minX) { b.x = minX; b.vx = Math.abs(b.vx) * 0.3; }
-        if (b.x > maxX) { b.x = maxX; b.vx = -Math.abs(b.vx) * 0.3; }
-
-        let contact = null;
-
-        for (const p of placed) {
-          const dx = b.x - p.x, dy = b.y - p.y;
-          const ox = SZ + SKIN - Math.abs(dx);
-          const oy = SZ + SKIN - Math.abs(dy);
-          if (ox <= 0 || oy <= 0) continue;
-
-          if (oy <= ox) {
-            if (dy < 0) {               // came from above: it rests on the top face
-              b.y -= oy;
-              b.vy = b.vy > 160 ? -b.vy * 0.18 : 0;
-              // a cube leaning on one edge is a ramp: what lands on it slides down-slope
-              if (p.r && Math.abs(p.r) > 2) {
-                b.vx += Math.sign(p.r) * (Math.abs(p.r) / 12) * 520 * dt;
-                b.vx *= 0.96;
-              } else {
-                b.vx *= 0.72;
-              }
-              contact = p;
-            } else {                     // hit a bottom face on the way up
-              b.y += oy;
-              b.vy = Math.max(0, b.vy);
-            }
-          } else {                       // side contact: a slow cube stops there, a fast
-            b.x += dx >= 0 ? ox : -ox;   // one slides off and keeps falling
-            b.vx = Math.abs(b.vx) > 70 ? (dx >= 0 ? 1 : -1) * Math.abs(b.vx) * 0.45 : 0;
-          }
-        }
-
-        if (b.y > floorY) {
-          b.y = floorY;
-          b.vy = b.vy > 150 ? -b.vy * 0.2 : 0;
-          b.vx *= 0.62;
-          contact = null;
-        }
-
-        // perched with the centre of mass outside its support: it tips over and falls
-        if (contact && Math.abs(b.vy) < 60 && Math.abs((b.y + HALF) - (contact.y - HALF)) < 1.8) {
-          let left = false, right = false, near = 99;
-
-          for (const p of placed) {
-            if (Math.abs(p.y - (b.y + SZ)) > 2.5) continue;
-            const off = b.x - p.x;
-            if (Math.abs(off) > HALF + 1) continue;
-            near = Math.min(near, Math.abs(off));
-            if (off <= 0) left = true; else right = true;
-          }
-
-          if (!((left && right) || near <= HALF - 1.5)) {
-            const dir = b.x >= contact.x ? 1 : -1;
-            b.x = contact.x + dir * (SZ + SKIN);
-            b.vx = dir * 26;
-            b.vy = 26;
-            b.y += 0.5;
-            rest = 0;
-            continue;
-          }
-        }
-
-        const settled = b.vy === 0 && Math.abs(b.vx) < 6 && (b.y >= floorY - 0.01 || contact);
-        rest = settled ? rest + 1 : 0;
-        if (rest > 12) break;
-      }
-
-      // a last pass that pushes the new cube out of any remaining overlap
-      for (let k = 0; k < 12; k++) {
-        let moved = false;
-        for (const p of placed) {
-          const dx = b.x - p.x, dy = b.y - p.y;
-          const ox = SZ - Math.abs(dx), oy = SZ - Math.abs(dy);
-          if (ox <= 0.2 || oy <= 0.2) continue;
-          if (oy <= ox) b.y += dy >= 0 ? oy : -oy;
-          else b.x += dx >= 0 ? ox : -ox;
-          moved = true;
-        }
-        if (!moved) break;
-      }
-
-      // no room left above the field: this cube stays out of the tray
-      if (b.y - HALF < 2) return null;
-
-      return { x: b.x, y: b.y };
-    };
-
-    /* how far the centre of a cube sits from the nearest thing holding it (Infinity: nothing) */
-    const edgeLoad = (placed, p) => {
-      let near = Infinity;
-      for (const q of placed) {
-        if (q === p) continue;
-        if (Math.abs(q.y - (p.y + SZ)) > 2.5) continue;
-        const off = Math.abs(q.x - p.x);
-        if (off <= HALF + 1) near = Math.min(near, off);
-      }
-      return near;
-    };
-
-    /* the cube and everything resting on it, directly or not */
-    const subtree = (placed, p) => {
-      const set = new Set([p.i]);
-      let grew = true;
-      while (grew) {
-        grew = false;
-        for (const q of placed) {
-          if (set.has(q.i)) continue;
-          const onTop = placed.some((s) => set.has(s.i)
-            && Math.abs(s.y - (q.y + SZ)) < 2.5 && Math.abs(s.x - q.x) <= HALF + 1);
-          if (onTop) { set.add(q.i); grew = true; }
-        }
-      }
-      return set;
-    };
-
-    /* how much a cube leans: 0 flat on the floor or well supported, up to 12° when it rests
-       on a single edge of the cube under it */
-    const tiltFor = (list, idx) => {
-      const b = list[idx];
-      if (b.y >= floorY - 0.5) return 0;
-      const under = list.filter((p, j) => j !== idx && Math.abs(p.y - (b.y + SZ)) < 2.5 && Math.abs(p.x - b.x) <= HALF + 1);
-      const both = under.some((p) => b.x - p.x < 0) && under.some((p) => b.x - p.x > 0);
-      if (under.length === 1 && !both) {
-        const off = b.x - under[0].x;
-        const over = Math.abs(off) - 2.5;
-        if (over > 0) return Math.sign(off) * Math.min(1, over / 2.1) * 14;
-      }
-      return 0;
-    };
-
+    // the tray is finite: keep the newest cubes that can stand on it. A bridge takes
+    // two column slots for one cube, so a layout may overflow the tray: the oldest
+    // cube is dropped and the attempt runs again, until the tail fits.
     const attempt = (list) => {
-      let placed = [];
-      let knocks = 0;
+      const hgt = new Array(cols).fill(0);          // cubes stacked in each column
+      const free = (c) => c >= 0 && c < cols && hgt[c] < maxStack;
+      const out = [];
 
-      for (let i = 0; i < list.length; i++) {
-        const r = dropOne(list[i].id, placed);
-        if (!r) return { ok: false, placed: placed.length, placedList: placed };
-        placed.push({ i, x: r.x, y: r.y });
-        placed[placed.length - 1].r = tiltFor(placed, placed.length - 1);
+      for (const cube of list) {
+        const h = hash(cube.id);
+        const r1 = (h % 8192) / 8192, r2 = ((h >>> 13) % 512) / 512, r3 = ((h >>> 23) % 512) / 512;
 
-        // the newcomer landed on a cube that was already at the edge of its own support:
-        // that cube loses its balance, and it and what sits on it fall again
-        if (knocks < 8) {
-          const sup = placed.filter((p) => p.i !== i
-            && Math.abs(p.y - (r.y + SZ)) < 2.4 && Math.abs(p.x - r.x) <= HALF + 1);
-          const weak = sup.find((p) => p.y < floorY - 0.5 && edgeLoad(placed, p) > HALF - 1.5);
-
-          if (weak) {
-            const fallers = subtree(placed, weak);
-            placed = placed.filter((p) => !fallers.has(p.i));
-            Array.from(fallers).sort((a, b) => a - b).forEach((fi) => {
-              const again = dropOne(list[fi].id, placed);
-              if (again) placed.push({ i: fi, x: again.x, y: again.y });
-            });
-            knocks++;
+        // the stones fall around the middle, so the mound grows from the centre out
+        let col = Math.min(cols - 1, Math.max(0, Math.round((cols - 1) * (0.5 + (r1 - 0.5) * 0.4))));
+        if (!free(col)) {
+          let found = false;
+          for (let d = 1; d < cols && !found; d++) {
+            if (free(col - d)) { col -= d; found = true; }
+            else if (free(col + d)) { col += d; found = true; }
           }
+          if (!found) return null;
         }
-      }
 
-      placed.sort((a, b) => a.i - b.i);
-      return { ok: true, placed: placed.length, placedList: placed };
+        // roll downhill: a cube will not rest where a neighbour is two levels lower
+        for (let guard = 0; guard < cols * 2; guard++) {
+          const here = hgt[col] + 1;
+          const cand = [];
+          if (col > 0 && free(col - 1) && hgt[col - 1] <= here - 2) cand.push(col - 1);
+          if (col < cols - 1 && free(col + 1) && hgt[col + 1] <= here - 2) cand.push(col + 1);
+          if (!cand.length) break;
+          col = cand.length === 1 ? cand[0] : (hgt[cand[0]] < hgt[cand[1]] ? cand[0] : hgt[cand[1]] < hgt[cand[0]] ? cand[1] : (r3 < 0.5 ? cand[0] : cand[1]));
+        }
+
+        const xc = OFFSET + col * SZ + SZ / 2;
+        out.push({ x: xc - SZ / 2, y: baseY - (hgt[col] + 1) * SZ, r: 0 });
+        hgt[col] += 1;
+      }
+      return out;
     };
 
-    // the tray is finite: keep the newest cubes that all fit, drop the oldest from view
     let list = cubes;
-    let res = attempt(list);
-    for (let t = 0; t < 8 && !res.ok && res.placed > 0; t++) {
-      list = cubes.slice(cubes.length - res.placed);
-      res = attempt(list);
+    let out = attempt(list);
+    for (let t = 0; t < 400 && out === null && list.length > 1; t++) {
+      list = list.slice(1);
+      out = attempt(list);
     }
-    const items = res.placedList;
-
-    // the settled heap gets its final tilt (the same rule used while dropping)
-    items.forEach((b, idx) => { b.r = tiltFor(items, idx); });
-    return items.map((b) => ({
-      x: Math.max(0, Math.min(fieldW - SZ, b.x - HALF)),
-      y: Math.max(0, Math.min(fieldH - SZ, b.y - HALF)),
-      r: b.r || 0,
-    }));
+    return out || [];
   }
 
   /* how many cubes the tray can visibly hold at this size */
@@ -1361,9 +1215,15 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       b.title = locked ? 'Pause or Reset the current block first' : '';
     });
 
+    // the round, not the running total: S.cycle counts blocks since the last long break
+    // (it used to fill all four dots as soon as four blocks had ever been done)
+    const round = Math.max(1, S.settings.cycles || 4);
+    const pos = (S.cycle || 0) % round;
+    const done = mode === 'focus' ? pos : (pos === 0 ? round : pos);
     const dots = [];
-    for (let i = 0; i < S.settings.cycles; i++) {
-      dots.push('<span class="cycle-dot' + (i < S.cycle ? ' is-done' : '') + '"></span>');
+    for (let i = 0; i < round; i++) {
+      const cls = 'cycle-dot' + (i < done ? ' is-done' : '') + (mode === 'focus' && i === pos && status !== 'overflow' ? ' is-now' : '');
+      dots.push('<span class="' + cls + '"></span>');
     }
     $('#cycles').innerHTML = dots.join('');
 
@@ -1407,19 +1267,21 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     // only what is recorded counts as done: the block in progress (or paused) is shown
     // as “x min in” towards the next cube, never as a finished cube — the tray has no
     // cube for it yet, and counting it made the strip jump ahead of the cubes
-    const spent = task.spent || 0;
-    const left = task.estimate || 0;
+    const spentAll = task.spent || 0;
     const over = task.over || 0;
+    const spent = Math.max(0, spentAll - over);   // blocks done inside the plan
+    const left = task.estimate || 0;
     const total = spent + left;
     const bank = Math.min(liveMs, focusMs);
     const part = left > 0 && bank > 0 ? Math.min(1, bank / focusMs) : 0;
 
-    // the pips follow the figures, in that order: spent, left, over — up to 12 of them,
-    // so "11 of 11 done +1 over plan" really shows 11 green pips and 1 over-plan pip
-    const BUDGET = 12;
-    const nSpent = Math.min(spent, BUDGET);
-    const nLeft = Math.min(left, BUDGET - nSpent);
-    const nOver = Math.min(over, BUDGET - nSpent - nLeft);
+    // the pips follow the figures: spent (inside the plan), left (planned), then the
+    // over-plan cubes in the fluo colour. The over ones are the rarest and the ones you
+    // came to see, so they are kept first and the budget only trims what is left after.
+    const BUDGET = 20;
+    const nOver = Math.min(over, BUDGET);
+    const nSpent = Math.min(spent, BUDGET - nOver);
+    const nLeft = Math.min(left, BUDGET - nOver - nSpent);
 
     const pips = [];
     for (let i = 0; i < nSpent; i++) pips.push('<b></b>');
@@ -1433,6 +1295,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (left) bits.push(`${left} left`);
     if (part) bits.push(`${fmtDur(bank / 1000)} in`);
     if (over) bits.push(`+${over} over plan`);
+    if (spent + over + left > BUDGET) bits.push(`+${spent + over + left - BUDGET} more`);
 
     el.innerHTML = `<span>${bits.join(' · ') || 'no estimate'}</span>` + (pips.length ? `<span class="pips">${pips.join('')}</span>` : '');
   }
@@ -1450,6 +1313,20 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       };
       sl.textContent = tpl[lang] || tpl.en;
     }
+    // every cube a task has spent: in-plan ones in the project colour, over-plan ones fluo
+    const taskCubePips = (t, p) => {
+      const over = num(t.over);
+      const inside = Math.max(0, num(t.spent) - over);
+      const CAP = 30;
+      if (!inside && !over) return '';
+      const nIn = Math.min(inside, CAP);
+      const nOv = Math.min(over, CAP - nIn);
+      const many = inside + over > CAP ? `+${inside + over - CAP} more · ` : '';
+      const label = `${many}${inside} focus block${inside === 1 ? '' : 's'} done in the plan` + (over ? `, +${over} over plan` : '');
+      return `<span class="task-cubes" style="--pc:${safeColor(p.color)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">`
+        + '<b></b>'.repeat(nIn) + '<b class="over"></b>'.repeat(nOv) + '</span>';
+    };
+
     const rowHtml = (t) => {
       const p = proj(t.projectId || 'none');
       return `
@@ -1463,9 +1340,10 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
             <span class="task-est">
               <button class="est-btn" type="button" data-act="dec" aria-label="Fewer focus blocks">−</button>
               <button class="task-est-n" type="button" data-act="hist" title="Planned: ${num(t.estimate)} × ${num(S.settings.focus)} min · ${num(t.spent)} done${num(t.over) ? ' · +' + num(t.over) + ' over plan' : ''} — click for the history">${num(t.estimate) === 0 ? 'plan done' : num(t.estimate) + ' × ' + num(S.settings.focus) + ' min'}</button>
-              ${(t.spent || 0) > 0 ? `<span class="task-spent" title="Focus blocks finished on this task inside its plan">${num(t.spent)} done</span>` : ''}
+              ${Math.max(0, num(t.spent) - num(t.over)) > 0 ? `<span class="task-spent" title="Focus blocks finished on this task inside its plan">${Math.max(0, num(t.spent) - num(t.over))} done</span>` : ''}
               ${t.over ? `<span class="task-over" title="Focus blocks spent on this task beyond its plan">+${num(t.over)} over plan</span>` : ''}
               <button class="est-btn" type="button" data-act="inc" aria-label="More focus blocks">+</button>
+              ${taskCubePips(t, p)}
             </span>
             <select class="task-project" style="--c:${safeColor(p.color)}" aria-label="Project for ${escapeHtml(t.title)}">
               ${S.projects.map((pp) => `<option value="${escapeHtml(String(pp.id))}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
@@ -3773,7 +3651,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v81';
+  const APP_VERSION = 'v82';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
