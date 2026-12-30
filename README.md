@@ -1,6 +1,6 @@
 # Cadence
 
-**One task at a time.** Cadence is a free, open-source, local-first **focus timer for deep work** — focus blocks with an optional overflow when you're in the flow, and a small stack of cubes that shows the work you actually did.
+**Cadence — focus timer for deep work.** Free, local-first. Turn your focus time into cubes — spend them on pixel-art trophies. Focus blocks with an optional overflow when you're in the flow, a small stack of cubes that shows the work you actually did.
 
 > **Status: V1 built — installable PWA.** No account, no server, no build step: `index.html` + `css/` + `js/` + a service worker. See [`SPEC.md`](SPEC.md) for the decisions and [`mockup.html`](mockup.html) for the design reference.
 
