@@ -553,6 +553,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (!t) return;
     const need = trophyCells(t);
     if ((S.filled[t.id] || 0) < need) S.filled[t.id] = (S.filled[t.id] || 0) + 1;
+    // a drawing just finished: the one good moment to say thank you (at most once a week)
+    if ((S.filled[t.id] || 0) === need) window.setTimeout(() => maybeNudge('trophy:' + t.id, (NUDGE_L[lang] || NUDGE_L.en).trophy(t.name)), 3200);
   }
   function applyGamification() {
     document.querySelectorAll('[data-gamif]').forEach((el) => { el.hidden = !S.settings.gamification; });
@@ -1033,6 +1035,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     S.cycle = (S.cycle || 0) + 1;
     pendingDrop = session.id;
     save();
+    window.setTimeout(nudgeCubes, 2600);   // after the cube has landed, never over the drop
 
     if (S.settings.overflowOn) {
       status = 'overflow';
@@ -2511,7 +2514,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   if ($('#shareClear')) {
-    $('#shareClear').addEventListener('click', () => {
+    if ($('#shareSend')) $('#shareSend').addEventListener('click', shareCard);
+  $('#shareClear').addEventListener('click', () => {
       S.profile = { ...(S.profile || {}), name: '', avatar: '' };
       avatarImg = null;
       if ($('#shareName')) $('#shareName').value = '';
@@ -3603,7 +3607,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v72';
+  const APP_VERSION = 'v73';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -3710,12 +3714,76 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     note.classList.toggle('is-error', !!error);
   }
 
-  function openTip() {
+  function openTip(message) {
     const dlg = $('#tipDlg');
     if (!dlg) return;
-    tipNote('');
+    tipNote(message || '');
     if (dlg.showModal) dlg.showModal();
     if (!tipInfo) loadTipInfo();
+  }
+
+  /* ---------- a rare, courteous ask: at a milestone, once per week at most ---------- */
+  const NUDGE_L = {
+    en: {
+      cubes: (n) => n + ' cubes stacked — nice. Cadence is free and has no ads: a tip in Telegram Stars (from 50) keeps the server alive.',
+      trophy: (name) => '“' + name + '” is complete! Cadence stays free and ad-free: a tip in Telegram Stars (from 50) keeps the server alive.',
+    },
+    fr: {
+      cubes: (n) => n + ' cubes empilés — joli. Cadence est libre et sans pub : un pourboire en Telegram Stars (dès 50) fait vivre le serveur.',
+      trophy: (name) => '« ' + name + ' » est terminé ! Cadence reste libre et sans pub : un pourboire en Telegram Stars (dès 50) fait vivre le serveur.',
+    },
+    pl: {
+      cubes: (n) => n + ' kostek ułożonych — ładnie. Cadence jest wolne i bez reklam: napiwek w Telegram Stars (od 50) utrzymuje serwer.',
+      trophy: (name) => '„' + name + '” gotowe! Cadence pozostaje wolne i bez reklam: napiwek w Telegram Stars (od 50) utrzymuje serwer.',
+    },
+  };
+  const NUDGE_AT = [10, 50, 100, 250, 500, 1000];
+
+  function maybeNudge(key, message) {
+    if (!tipInfo || !tipInfo.enabled) return;
+    if (document.querySelector('dialog[open]')) return;
+    try {
+      const seen = JSON.parse(localStorage.getItem('cadence.nudges') || '{}');
+      if (seen[key]) return;
+      const last = Math.max(0, ...Object.values(seen));
+      if (last && Date.now() - last < 7 * 864e5) return;
+      seen[key] = Date.now();
+      localStorage.setItem('cadence.nudges', JSON.stringify(seen));
+    } catch { return; }
+    openTip(message);
+  }
+
+  function nudgeCubes() {
+    const n = S.sessions.filter((s) => !s.partial).length;
+    if (NUDGE_AT.indexOf(n) < 0) return;
+    maybeNudge('cubes:' + n, (NUDGE_L[lang] || NUDGE_L.en).cubes(n));
+  }
+
+  /* ---------- sharing the scorecard: Telegram inside Telegram, the share sheet on a
+     phone, the clipboard on a desktop ---------- */
+  const SHARE_L = {
+    en: { text: (n) => n + ' cubes stacked with Cadence — a free, local-first focus timer. #Cadencers', copied: 'Link copied — paste it in a post or a chat.' },
+    fr: { text: (n) => n + ' cubes empilés avec Cadence — un minuteur de focus libre et local-first. #Cadencers', copied: 'Lien copié — colle-le dans un post ou un chat.' },
+    pl: { text: (n) => n + ' kostek w Cadence — wolny, lokalny timer fokusu. #Cadencers', copied: 'Link skopiowany — wklej go w poście lub czacie.' },
+  };
+
+  async function shareCard() {
+    const L = SHARE_L[lang] || SHARE_L.en;
+    const n = S.sessions.filter((s) => !s.partial).length;
+    const url = (S.profile && S.profile.cardUrl) || 'https://happytodev.github.io/cadence/';
+    const text = L.text(n);
+    const note = $('#shareNote');
+    if (note) note.textContent = '';
+    if (tgApp && tgApp.openTelegramLink) {
+      tgApp.openTelegramLink('https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(text));
+      return;
+    }
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Cadence', text: text, url: url }); } catch {}
+      return;
+    }
+    try { await navigator.clipboard.writeText(text + ' ' + url); } catch {}
+    if (note) note.textContent = L.copied;
   }
 
   async function payTip(stars) {
