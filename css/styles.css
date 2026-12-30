@@ -557,11 +557,8 @@ footer a { color: var(--muted); }
   border-bottom: 1px solid #a63d28; font-family: var(--mono); font-size: 12px;
 }
 
-.task-over {
-  font-family: var(--mono); font-size: 10px; letter-spacing: .04em; text-transform: uppercase;
-  color: var(--fluo); border: 1px solid color-mix(in srgb, var(--fluo) 45%, transparent);
-  border-radius: 999px; padding: 2px 7px;
-}
+.task-over { font-family: var(--mono); font-size: 10px; color: var(--fluo); white-space: nowrap; }
+.task-over::before { content: '· '; color: var(--muted); }
 /* the plan figure is a button: it opens the history of the estimate */
 .task-est-n {
   font: inherit; color: inherit; background: none; border: 0; padding: 0 0 1px; cursor: pointer;
@@ -838,11 +835,11 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .cuby-answer td { padding: 3px 0; border-bottom: 1px solid var(--line); font-family: var(--mono); }
 .cuby-answer td:last-child { text-align: right; }
 
-/* task row: the project select sits at the right edge on every row, done/over are pills */
-.task-meta { flex: 1 1 100%; flex-wrap: nowrap; }
+/* task row: stepper, plain counts, cube pips, project select at the right edge */
+.task-meta { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .task-project { margin-left: auto; }
-.task-spent { font-family: var(--mono); font-size: 9px; letter-spacing: .04em; text-transform: uppercase;
-  color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 7px; white-space: nowrap; }
+.task-spent { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.task-est-n { white-space: nowrap; }
 
 /* task rename: a pencil appears on hover / focus, the field takes the title's place */
 .task-edit { background: none; border: 0; padding: 0 2px; font-size: 12px; line-height: 1; color: var(--muted);

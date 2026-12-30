@@ -1396,6 +1396,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     for (let i = 0; i < nLeft; i++) {
       planned.push(i === 0 && part ? `<b class="off is-part" style="--b:${part.toFixed(3)}"></b>` : '<b class="off"></b>');
     }
+    const chunk = (arr) => {
+      const out = [];
+      for (let g = 0; g < arr.length; g += 3) out.push('<span class="pip-grp">' + arr.slice(g, g + 3).join('') + '</span>');
+      return out.join('');
+    };
     const overGroups = [];
     for (let g = 0; g < nOver; g += 3) {
       const n = Math.min(3, nOver - g);
@@ -1409,7 +1414,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (over) bits.push(`+${over} over plan`);
     if (spent + over + left > BUDGET) bits.push(`+${spent + over + left - BUDGET} more`);
 
-    const pips = (planned.length ? `<span class="pip-line">${planned.join('')}</span>` : '')
+    const pips = (planned.length ? `<span class="pip-line">${chunk(planned)}</span>` : '')
       + (overGroups.length ? `<span class="pip-line is-over">${overGroups.join('')}</span>` : '');
     el.innerHTML = `<span>${bits.join(' · ') || 'no estimate'}</span>` + (pips ? `<span class="pips">${pips}</span>` : '');
   }
@@ -1437,13 +1442,18 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       const nOv = Math.min(over, CAP - nIn);
       const many = inside + over > CAP ? `+${inside + over - CAP} more · ` : '';
       const label = `${many}${inside} focus block${inside === 1 ? '' : 's'} done in the plan` + (over ? `, +${over} over plan` : '');
+      const chunk = (arr) => {
+        const out = [];
+        for (let g = 0; g < arr.length; g += 3) out.push('<span class="pip-grp">' + arr.slice(g, g + 3).join('') + '</span>');
+        return out.join('');
+      };
       const groups = [];
       for (let g = 0; g < nOv; g += 3) {
         const n = Math.min(3, nOv - g);
         groups.push('<span class="pip-grp">' + '<b class="over"></b>'.repeat(n) + '</span>');
       }
       return `<span class="task-cubes" style="--pc:${safeColor(p.color)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">`
-        + (nIn ? `<span class="pip-line">${'<b></b>'.repeat(nIn)}</span>` : '')
+        + (nIn ? `<span class="pip-line">${chunk(new Array(nIn).fill('<b></b>'))}</span>` : '')
         + (groups.length ? `<span class="pip-line is-over">${groups.join('')}</span>` : '')
         + '</span>';
     };
@@ -1464,8 +1474,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
               ${Math.max(0, num(t.spent) - num(t.over)) > 0 ? `<span class="task-spent" title="Focus blocks finished on this task inside its plan">${Math.max(0, num(t.spent) - num(t.over))} done</span>` : ''}
               ${t.over ? `<span class="task-over" title="Focus blocks spent on this task beyond its plan">+${num(t.over)} over plan</span>` : ''}
               <button class="est-btn" type="button" data-act="inc" aria-label="More focus blocks">+</button>
-              ${taskCubePips(t, p)}
             </span>
+            ${taskCubePips(t, p)}
             <select class="task-project" style="--c:${safeColor(p.color)}" aria-label="Project for ${escapeHtml(t.title)}">
               ${S.projects.map((pp) => `<option value="${escapeHtml(String(pp.id))}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
             </select>
@@ -3791,7 +3801,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v83';
+  const APP_VERSION = 'v84';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
