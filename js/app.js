@@ -1463,10 +1463,15 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       return `
         <li class="task${t.done ? ' is-done' : ''}${t.id === S.activeTaskId ? ' is-active' : ''}" data-id="${escapeHtml(String(t.id))}">
           <button class="task-check" type="button" aria-label="${t.done ? 'Mark not done' : 'Mark done'}">${t.done ? '✓' : ''}</button>
-          ${t.id === renamingId
-            ? `<input class="task-rename" type="text" value="${escapeHtml(t.title)}" maxlength="120" aria-label="Rename task">`
-            : `<button class="task-title" type="button" title="Use this task (double-click to rename)">${escapeHtml(t.title)}</button>
-          <button class="task-edit" type="button" aria-label="Rename ${escapeHtml(t.title)}" title="Rename">✎</button>`}
+          <span class="task-head">
+            ${t.id === renamingId
+              ? `<input class="task-rename" type="text" value="${escapeHtml(t.title)}" maxlength="120" aria-label="Rename task">`
+              : `<button class="task-title" type="button" title="Use this task (double-click to rename)">${escapeHtml(t.title)}</button>
+            <button class="task-edit" type="button" aria-label="Rename ${escapeHtml(t.title)}" title="Rename">✎</button>`}
+            <select class="task-project" style="--c:${safeColor(p.color)}" aria-label="Project for ${escapeHtml(t.title)}">
+              ${S.projects.map((pp) => `<option value="${escapeHtml(String(pp.id))}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
+            </select>
+          </span>
           <span class="task-meta">
             <span class="task-est">
               <button class="est-btn" type="button" data-act="dec" aria-label="Fewer focus blocks">−</button>
@@ -1476,9 +1481,6 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
               <button class="est-btn" type="button" data-act="inc" aria-label="More focus blocks">+</button>
             </span>
             ${taskCubePips(t, p)}
-            <select class="task-project" style="--c:${safeColor(p.color)}" aria-label="Project for ${escapeHtml(t.title)}">
-              ${S.projects.map((pp) => `<option value="${escapeHtml(String(pp.id))}"${pp.id === (t.projectId || 'none') ? ' selected' : ''}>${escapeHtml(pp.name)}</option>`).join('')}
-            </select>
           </span>
         </li>`;
     };

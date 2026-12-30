@@ -281,6 +281,9 @@ kbd {
   background: transparent; cursor: pointer; padding: 0; line-height: 1; color: var(--muted);
 }
 .est-btn:hover { border-color: var(--accent); color: var(--ink); }
+.task-head { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.task-head .task-title { flex: 1 1 auto; }
+.task-head .task-project { flex: 0 0 auto; margin-left: auto; }
 .task-project {
   font-family: var(--mono); font-size: 11px; color: var(--ink);
   border: 1px solid var(--line); border-left: 4px solid var(--c, #8b8578);
@@ -839,6 +842,7 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .task-meta { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .task-project { margin-left: auto; }
 .task-spent { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; }
+.task-est-n + .task-spent::before { content: '· '; color: var(--muted); }
 .task-est-n { white-space: nowrap; }
 
 /* task rename: a pencil appears on hover / focus, the field takes the title's place */
