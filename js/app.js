@@ -591,17 +591,19 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     return need;
   }
 
-  /* ---------- cube physics: a real 2D rigid-body pile, deterministic ----------
-     The cubes are thrown onto the tray like a handful of blocks: each newcomer leaves
-     the top with a random sideways speed, a random spin and a random tilt, bounces,
-     tumbles, topples off edges and settles wherever the contacts leave it. The solver
-     is impulse based on oriented squares (SAT, contact points at the overlapping
-     corners, restitution, Coulomb friction, positional correction), integrated at
-     120 Hz. Only the newcomer moves — the heap under it is static, so an existing pile
-     never rearranges when a cube lands. Every random draw comes from the cube id:
-     the same pile always falls the same way. */
+  /* ---------- cube physics: a real 2D rigid-body heap, deterministic ----------
+     Every cube is a free dynamic body (oriented 16 px square): the cubes are thrown
+     onto the tray one after the other, they bounce like dice, roll, hit the cubes
+     already there, wake them and can bring a stack down — nothing is pinned. The
+     solver is a warm-started sequential-impulse solver (SAT contacts, restitution,
+     Coulomb friction, angular inertia, gentle positional push-out) at 120 Hz. A
+     resting cube sleeps on net displacement (0.9 px / 0.03 rad for 0.3 s) and wakes
+     on a real impact (approach speed > 120 px/s, propagation upward through the
+     stack). Everything is seeded from the cube ids: the same list always gives the
+     same heap. Ported from _prototypes/focus-timer/cube-physics.html. */
   function simulatePile(cubes, fieldW, fieldH) {
-    const SZ = 16, H = SZ / 2, PAD = 6, G = 2400, DT = 1 / 120, REST = 0.3, MU = 0.5;
+    const SZ = 16, H = SZ / 2, PAD = 6, G = 2200, DT = 1 / 120, REST = 0.24, MU = 0.72;
+    const SLOP = 0.5, CORRECT = 0.22, SLEEP_DIST = 0.9, SLEEP_ANGLE = 0.03, SLEEP_TIME = 0.3, WAKE_V = 120;
     const INV_M = 1, INV_I = 1 / ((SZ * SZ + SZ * SZ) / 12);   // m = 1, I = m(w²+h²)/12
     const floorY = fieldH - 2;
     const wallMin = PAD + H, wallMax = fieldW - PAD - H;
@@ -621,143 +623,248 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
       };
     };
-    const corners = (b) => {
+    const cornersOf = (b) => {
       const c = Math.cos(b.a), s = Math.sin(b.a);
-      return [[-H, -H], [H, -H], [H, H], [-H, H]].map(([dx, dy]) => ({ x: b.x + dx * c - dy * s, y: b.y + dx * s + dy * c }));
+      return [[-H, -H], [H, -H], [H, H], [-H, H]]
+        .map(([dx, dy]) => ({ x: b.x + dx * c - dy * s, y: b.y + dx * s + dy * c }));
     };
-    const inBox = (body, pt) => {
-      const c = Math.cos(body.a), s = Math.sin(body.a);
-      const lx = (pt.x - body.x) * c + (pt.y - body.y) * s;
-      const ly = -(pt.x - body.x) * s + (pt.y - body.y) * c;
+    const inBox = (b, p) => {
+      const c = Math.cos(b.a), s = Math.sin(b.a);
+      const lx = (p.x - b.x) * c + (p.y - b.y) * s;
+      const ly = -(p.x - b.x) * s + (p.y - b.y) * c;
       return Math.abs(lx) <= H && Math.abs(ly) <= H;
     };
-    const support = (body, ux, uy) => {
-      let best = null, bestDot = -Infinity;
-      for (const c of corners(body)) {
-        const d = c.x * ux + c.y * uy;
-        if (d > bestDot) { bestDot = d; best = c; }
-      }
+    const support = (b, ux, uy) => {
+      let best = null, bestD = -Infinity;
+      for (const c of cornersOf(b)) { const d = c.x * ux + c.y * uy; if (d > bestD) { bestD = d; best = c; } }
       return best;
     };
-
-    // contacts of the moving cube b against a static cube o (normal points o → b)
-    const collide = (b, o) => {
-      const cb = Math.cos(b.a), sb = Math.sin(b.a), co = Math.cos(o.a), so = Math.sin(o.a);
-      const axes = [[cb, sb], [-sb, cb], [co, so], [-so, co]];
-      const dx = b.x - o.x, dy = b.y - o.y;
+    // SAT between two oriented squares; normal from a to b, contact points at corners
+    const collide = (a, b) => {
+      const ca = Math.cos(a.a), sa = Math.sin(a.a), cb = Math.cos(b.a), sb = Math.sin(b.a);
+      const axes = [[ca, sa], [-sa, ca], [cb, sb], [-sb, cb]];
+      const dx = b.x - a.x, dy = b.y - a.y;
       let minOv = Infinity, nx = 0, ny = 0;
       for (const [ax, ay] of axes) {
+        const ra = H * (Math.abs(ca * ax + sa * ay) + Math.abs(-sa * ax + ca * ay));
         const rb = H * (Math.abs(cb * ax + sb * ay) + Math.abs(-sb * ax + cb * ay));
-        const ro = H * (Math.abs(co * ax + so * ay) + Math.abs(-so * ax + co * ay));
         const dist = dx * ax + dy * ay;
-        const ov = rb + ro - Math.abs(dist);
+        const ov = ra + rb - Math.abs(dist);
         if (ov <= 0) return null;
         if (ov < minOv) { minOv = ov; const sgn = dist < 0 ? -1 : 1; nx = ax * sgn; ny = ay * sgn; }
       }
+      const pts = [];
+      for (const c of cornersOf(a)) if (inBox(b, c)) pts.push(c);
+      for (const c of cornersOf(b)) if (inBox(a, c)) pts.push(c);
+      if (!pts.length) {
+        const pa = support(a, nx, ny), pb = support(b, -nx, -ny);
+        pts.push({ x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 });
+      }
       const out = [];
-      const add = (pt) => out.push({ nx, ny, px: pt.x, py: pt.y, depth: minOv });
-      for (const c of corners(b)) if (inBox(o, c)) add(c);
-      for (const c of corners(o)) if (inBox(b, c)) add(c);
-      if (!out.length) {
-        const pb = support(b, -nx, -ny), po = support(o, nx, ny);
-        add({ x: (pb.x + po.x) / 2, y: (pb.y + po.y) / 2 });
-      }
-      return out;
+      for (const q of pts) if (!out.some((w) => Math.hypot(w.x - q.x, w.y - q.y) < 0.4)) out.push(q);
+      return { nx, ny, depth: minOv, pts: out };
     };
 
-    const solve = (b, contacts) => {
-      for (let it = 0; it < 10; it++) {
-        for (const ct of contacts) {
-          const rx = ct.px - b.x, ry = ct.py - b.y;
-          const vn = (b.vx - b.w * ry) * ct.nx + (b.vy + b.w * rx) * ct.ny;
-          if (vn >= 0) continue;
-          const rn = rx * ct.ny - ry * ct.nx;
-          const denom = INV_M + INV_I * rn * rn;
-          const j = (-(1 + REST) * vn) / denom;
-          b.vx += j * ct.nx * INV_M; b.vy += j * ct.ny * INV_M; b.w += rn * j * INV_I;
-          const tx = -ct.ny, ty = ct.nx;
-          const vt = (b.vx - b.w * ry) * tx + (b.vy + b.w * rx) * ty;
-          const rt = rx * ty - ry * tx;
-          let jt = -vt / (INV_M + INV_I * rt * rt);
-          const maxF = MU * j;
-          if (jt > maxF) jt = maxF; else if (jt < -maxF) jt = -maxF;
-          b.vx += jt * tx * INV_M; b.vy += jt * ty * INV_M; b.w += rt * jt * INV_I;
+    const bodies = [];
+    let uidSeq = 0;
+    let cache = new Map();
+
+    // wake only on a real shock; waking climbs upward: the cubes resting on a woken
+    // cube wake too (a stack falls as a block), nothing else does
+    const wake = (b) => {
+      if (!b.asleep) return;
+      b.asleep = false; b.sleepT = 0; b.ax = b.x; b.ay = b.y; b.aa = b.a;
+      const queue = [b];
+      while (queue.length) {
+        const cur = queue.pop();
+        for (const o of bodies) {
+          if (!o.asleep) continue;
+          if (Math.abs(o.x - cur.x) > SZ * 1.6 || Math.abs(o.y - cur.y) > SZ * 1.6) continue;
+          const h = collide(cur, o);          // normal from cur to o
+          // exact touching gives zero overlap (no SAT hit): fall back on geometry
+          const above = (h && h.ny < -0.5)
+            || (!h && o.y < cur.y - SZ * 0.55 && o.y > cur.y - SZ * 1.45 && Math.abs(o.x - cur.x) < SZ * 0.8);
+          if (above) { o.asleep = false; o.sleepT = 0; o.ax = o.x; o.ay = o.y; o.aa = o.a; queue.push(o); }
         }
       }
+    };
+
+    const step = (dt) => {
+      // 1. integrate
+      for (const b of bodies) {
+        if (b.asleep) continue;
+        b.vy += G * dt;
+        b.vx *= 0.9993;
+        b.w *= 0.997;
+        b.x += b.vx * dt;
+        b.y += b.vy * dt;
+        b.a += b.w * dt;
+        // kill the micro-chatter fast: under 20 px/s or 1 rad/s a cube is resting
+        if (Math.abs(b.vx) < 20) b.vx *= 0.8;
+        if (Math.abs(b.vy) < 20) b.vy *= 0.8;
+        if (Math.abs(b.w) < 1) b.w *= 0.8;
+      }
+
+      // 2. contacts (stable key per corner / pair point, for the warm start)
+      const contacts = [];
+      for (const b of bodies) {
+        if (b.asleep) continue;
+        let fi = 0;
+        for (const c of cornersOf(b)) {
+          // normal from the cube toward the static world
+          if (c.y > floorY) contacts.push({ key: b.uid + ':f' + fi, nx: 0, ny: 1, depth: c.y - floorY, p: c, a: b, b: null });
+          if (c.x < wallMin) contacts.push({ key: b.uid + ':l' + fi, nx: -1, ny: 0, depth: wallMin - c.x, p: c, a: b, b: null });
+          if (c.x > wallMax) contacts.push({ key: b.uid + ':r' + fi, nx: 1, ny: 0, depth: c.x - wallMax, p: c, a: b, b: null });
+          fi++;
+        }
+      }
+      for (let i = 0; i < bodies.length; i++) {
+        const a = bodies[i];
+        for (let j = i + 1; j < bodies.length; j++) {
+          const b = bodies[j];
+          if (a.asleep && b.asleep) continue;
+          if (Math.abs(a.x - b.x) > SZ * 1.55 || Math.abs(a.y - b.y) > SZ * 1.55) continue;
+          const hit = collide(a, b);
+          if (!hit) continue;
+          for (let k = 0; k < hit.pts.length; k++) {
+            contacts.push({ key: a.uid + '-' + b.uid + ':' + k, nx: hit.nx, ny: hit.ny, depth: hit.depth, p: hit.pts[k], a, b });
+          }
+        }
+      }
+
+      // 3. per-contact setup: restitution target, wake on impact speed, warm start
       for (const ct of contacts) {
-        const d = Math.max(ct.depth - 0.05, 0) * 0.5;
-        b.x += ct.nx * d;
-        b.y += ct.ny * d;
+        const A = ct.a, B = ct.b;
+        const rAx = ct.p.x - A.x, rAy = ct.p.y - A.y;
+        let rBx = 0, rBy = 0, vBx = 0, vBy = 0;
+        if (B) { rBx = ct.p.x - B.x; rBy = ct.p.y - B.y; vBx = B.vx - B.w * rBy; vBy = B.vy + B.w * rBx; }
+        const vAx = A.vx - A.w * rAy, vAy = A.vy + A.w * rAx;
+        const vn0 = (vBx - vAx) * ct.nx + (vBy - vAy) * ct.ny;
+        if (vn0 < -WAKE_V) wake(A);
+        if (B && vn0 < -WAKE_V) wake(B);
+        ct.e = vn0 < -70 ? REST : 0;
+        ct.rAx = rAx; ct.rAy = rAy; ct.rBx = rBx; ct.rBy = rBy;
+        ct.rnA = rAx * ct.ny - rAy * ct.nx;
+        ct.rnB = B ? (rBx * ct.ny - rBy * ct.nx) : 0;
+        ct.denom = INV_M + (B ? INV_M : 0) + INV_I * ct.rnA * ct.rnA + (B ? INV_I * ct.rnB * ct.rnB : 0);
+        const old = cache.get(ct.key);
+        ct.jn = old ? old.jn * 0.85 : 0;
+        ct.jt = old ? old.jt * 0.85 : 0;
+        const tx = -ct.ny, ty = ct.nx;
+        const px = ct.nx * ct.jn + tx * ct.jt, py = ct.ny * ct.jn + ty * ct.jt;
+        if (!A.asleep) { A.vx -= px * INV_M; A.vy -= py * INV_M; A.w -= (ct.rAx * py - ct.rAy * px) * INV_I; }
+        if (B && !B.asleep) { B.vx += px * INV_M; B.vy += py * INV_M; B.w += (ct.rBx * py - ct.rBy * px) * INV_I; }
+      }
+
+      // 4. sequential impulses, accumulated and clamped (warm started)
+      const iters = Math.min(48, 12 + Math.ceil(bodies.length / 5));
+      for (let it = 0; it < iters; it++) {
+        for (const ct of contacts) {
+          const A = ct.a, B = ct.b;
+          let vBx = 0, vBy = 0;
+          if (B) { vBx = B.vx - B.w * ct.rBy; vBy = B.vy + B.w * ct.rBx; }
+          const vAx = A.vx - A.w * ct.rAy, vAy = A.vy + A.w * ct.rAx;
+          const rvx = vBx - vAx, rvy = vBy - vAy;
+          const vn = rvx * ct.nx + rvy * ct.ny;
+          let j = -(1 + ct.e) * vn / ct.denom;
+          const newJn = Math.max(ct.jn + j, 0);
+          j = newJn - ct.jn;
+          ct.jn = newJn;
+          if (j !== 0) {
+            if (!A.asleep) { A.vx -= j * ct.nx * INV_M; A.vy -= j * ct.ny * INV_M; A.w -= ct.rnA * j * INV_I; }
+            if (B && !B.asleep) { B.vx += j * ct.nx * INV_M; B.vy += j * ct.ny * INV_M; B.w += ct.rnB * j * INV_I; }
+          }
+          const tx = -ct.ny, ty = ct.nx;
+          const vt = rvx * tx + rvy * ty;
+          const rtA = ct.rAx * ty - ct.rAy * tx;
+          const rtB = B ? (ct.rBx * ty - ct.rBy * tx) : 0;
+          const denT = INV_M + (B ? INV_M : 0) + INV_I * rtA * rtA + (B ? INV_I * rtB * rtB : 0);
+          let jt = -vt / denT;
+          const maxF = MU * ct.jn;
+          const newJt = Math.max(-maxF, Math.min(maxF, ct.jt + jt));
+          jt = newJt - ct.jt;
+          ct.jt = newJt;
+          if (jt !== 0) {
+            if (!A.asleep) { A.vx -= jt * tx * INV_M; A.vy -= jt * ty * INV_M; A.w -= rtA * jt * INV_I; }
+            if (B && !B.asleep) { B.vx += jt * tx * INV_M; B.vy += jt * ty * INV_M; B.w += rtB * jt * INV_I; }
+          }
+        }
+      }
+      const next = new Map();
+      for (const ct of contacts) next.set(ct.key, { jn: ct.jn, jt: ct.jt });
+      cache = next;
+
+      // 5. gentle positional push-out (never adds speed: a bias inside the impulse loop
+      // multiplies per iteration and the cube flies out at 1e300)
+      for (const ct of contacts) {
+        const d = Math.max(ct.depth - SLOP, 0) * CORRECT;
+        if (d <= 0) continue;
+        const A = ct.a, B = ct.b;
+        const nA = A.asleep ? 0 : 1, nB = (B && !B.asleep) ? 1 : 0;
+        const total = nA + nB;
+        if (!total) continue;
+        if (nA) { A.x -= ct.nx * d * (nA / total); A.y -= ct.ny * d * (nA / total); }
+        if (nB) { B.x += ct.nx * d * (nB / total); B.y += ct.ny * d * (nB / total); }
+      }
+      // nothing may sink in the floor
+      for (const b of bodies) {
+        let deep = 0;
+        for (const c of cornersOf(b)) deep = Math.max(deep, c.y - floorY);
+        if (deep > 0.05) { b.y -= deep; if (deep > 1) wake(b); }
+      }
+      // 6. sleep on NET displacement (the solver oscillates around a fixed point)
+      for (const b of bodies) {
+        if (b.asleep) continue;
+        const dx = b.x - b.ax, dy = b.y - b.ay;
+        if (dx * dx + dy * dy > SLEEP_DIST * SLEEP_DIST || Math.abs(b.a - b.aa) > SLEEP_ANGLE) {
+          b.ax = b.x; b.ay = b.y; b.aa = b.a; b.sleepT = 0;
+        } else {
+          b.sleepT += dt;
+          if (b.sleepT > SLEEP_TIME) {
+            b.asleep = true; b.vx = 0; b.vy = 0; b.w = 0;
+            b.x = b.ax; b.y = b.ay; b.a = b.aa;
+          }
+        }
+      }
+      // keep them in the tray
+      for (const b of bodies) {
+        if (b.x < wallMin - SZ) { b.x = wallMin - SZ + 1; b.vx = Math.abs(b.vx) * 0.3; }
+        if (b.x > wallMax + SZ) { b.x = wallMax + SZ - 1; b.vx = -Math.abs(b.vx) * 0.3; }
       }
     };
 
-    const bodies = [];    // settled cubes, the static heap the next one lands on
-    const out = [];
-    for (const cube of cubes) {
+    const GAP = 0.14;                       // simulated time between two throws
+    const drop = (cube) => {
       const rnd = rng(hash(cube.id));
-      const b = {
+      bodies.push({
+        uid: ++uidSeq, cubeId: cube.id,
         x: minX + rnd() * (maxX - minX),
-        y: -H - rnd() * 36,
-        a: (rnd() - 0.5) * 1.6,
-        vx: (rnd() - 0.5) * 170,
+        y: -H - rnd() * 30,
+        a: (rnd() - 0.5) * 1.3,
+        vx: (rnd() - 0.5) * 130,
         vy: 0,
-        w: (rnd() - 0.5) * 14,
-      };
-      let rest = 0;
-      for (let step = 0; step < 700; step++) {
-        b.vy += G * DT;
-        b.vx *= 0.9995;
-        b.w *= 0.995;
-        b.x += b.vx * DT;
-        b.y += b.vy * DT;
-        b.a += b.w * DT;
+        w: (rnd() - 0.5) * 9,
+        asleep: false, sleepT: 0, ax: 0, ay: 0, aa: 0,
+      });
+      const b = bodies[bodies.length - 1];
+      b.ax = b.x; b.ay = b.y; b.aa = b.a;
+    };
+    let next = 0, t = 0;
+    const cap = cubes.length * GAP + 9;     // settle budget after the last throw
+    while (t < cap) {
+      while (next < cubes.length && t >= next * GAP) { drop(cubes[next]); next++; }
+      if (next >= cubes.length && !bodies.some((b) => !b.asleep)) break;
+      step(DT);
+      t += DT;
+    }
 
-        const gather = () => {
-          const list = [];
-          for (const c of corners(b)) {
-            if (c.y > floorY) list.push({ nx: 0, ny: -1, px: c.x, py: c.y, depth: c.y - floorY });
-            if (c.x < wallMin) list.push({ nx: 1, ny: 0, px: c.x, py: c.y, depth: wallMin - c.x });
-            if (c.x > wallMax) list.push({ nx: -1, ny: 0, px: c.x, py: c.y, depth: c.x - wallMax });
-          }
-          for (const o of bodies) {
-            if (Math.abs(o.x - b.x) > SZ * 2.4 || Math.abs(o.y - b.y) > SZ * 2.4) continue;
-            const hit = collide(b, o);
-            if (hit) list.push(...hit);
-          }
-          return list;
-        };
-
-        let contacts = gather();
-        if (contacts.length) solve(b, contacts);
-
-        // push the leftover overlap out by moving the cube (never by adding speed:
-        // a bias inside the impulse loop multiplies per iteration and the cube flies)
-        for (let k = 0; k < 4; k++) {
-          const cs2 = gather();
-          if (!cs2.length) break;
-          let moved = 0;
-          for (const ct of cs2) {
-            const d = Math.max(ct.depth - 0.04, 0) * 0.55;
-            b.x += ct.nx * d;
-            b.y += ct.ny * d;
-            moved = Math.max(moved, d);
-          }
-          if (moved < 0.02) break;
-        }
-        contacts = gather();
-        const deep = contacts.reduce((m, c) => Math.max(m, c.depth), 0);
-        // asleep only when at least two contact points hold it and barely any overlap is
-        // left: a cube balanced on a single corner is unstable and keeps tipping
-        if (contacts.length >= 2 && deep < 0.9 && Math.abs(b.vx) < 5 && Math.abs(b.vy) < 5 && Math.abs(b.w) < 0.1) rest++; else rest = 0;
-        if (rest > 16) break;
-      }
+    const out = [];
+    for (const b of bodies) {
       if (Math.abs(b.w) < 0.06) b.w = 0;
-      if (b.y - H < 0) continue;                    // no room left in the tray: this one stays out
-      bodies.push({ x: b.x, y: b.y, a: b.a });
-      // a square looks the same every quarter turn: keep the angle in (-45°, 45°]
+      if (b.y - H < 0) continue;               // taller than the tray: that cube stays out
       const deg = (b.a * 180) / Math.PI;
-      const r = ((((deg + 45) % 90) + 90) % 90) - 45;
-      out.push({ id: cube.id, x: b.x - H, y: b.y - H, r });
+      const r = ((((deg + 45) % 90) + 90) % 90) - 45;   // a square repeats every 90°
+      out.push({ id: b.cubeId, x: b.x - H, y: b.y - H, r });
     }
     return out;
   }
@@ -3803,7 +3910,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v84';
+  const APP_VERSION = 'v85';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
