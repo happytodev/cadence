@@ -2675,10 +2675,14 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       infoTipEl.hidden = false;
       const r = btn.getBoundingClientRect();
       const tr = infoTipEl.getBoundingClientRect();
+      // the bubble lives inside the dialog now, so it is kept inside the dialog's box
+      const dlgEl = $('#tipDlg');
+      const b = (dlgEl && dlgEl.open) ? dlgEl.getBoundingClientRect() : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      const M = 10;
       let x = r.left + r.width / 2 - tr.width / 2;
       let y = r.top - 10 - tr.height;
-      x = Math.max(10, Math.min(window.innerWidth - 10 - tr.width, x));
-      if (y < 10) y = Math.min(window.innerHeight - 10 - tr.height, r.bottom + 12);
+      x = Math.max(b.left + M, Math.min(b.right - M - tr.width, x));
+      if (y < b.top + M) y = Math.min(b.bottom - M - tr.height, r.bottom + 12);
       infoTipEl.style.left = Math.round(x) + 'px';
       infoTipEl.style.top = Math.round(y) + 'px';
     };
@@ -3653,7 +3657,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v77';
+  const APP_VERSION = 'v78';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
