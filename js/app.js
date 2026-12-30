@@ -2641,7 +2641,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   /* about + welcome band */
   $('#aboutBtn').addEventListener('click', () => $('#aboutDlg').showModal());
-  if ($('#btnTip')) $('#btnTip').addEventListener('click', openTip);
+  if ($('#btnTip')) $('#btnTip').addEventListener('click', () => openTip());
   if ($('#tipAmounts')) $('#tipAmounts').addEventListener('click', (e) => {
     const b = e.target.closest('[data-stars]');
     if (b) payTip(b.dataset.stars);
@@ -3619,7 +3619,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v74';
+  const APP_VERSION = 'v75';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -3756,20 +3756,26 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   function tipEquiv() {
-    const el = $('#tipEquiv');
-    const X = TIP_EXTRA[lang] || TIP_EXTRA.en;
+    const el = $('#tipInfo');
     if (!el || !tipInfo || !tipInfo.rate) return;
+    const X = TIP_EXTRA[lang] || TIP_EXTRA.en;
     const rate = Number(tipInfo.rate) || 0.013;
     const input = $('#tipCustom');
     const custom = input ? Number(input.value) : 0;
-    if (custom >= (tipInfo.min || 10)) {
-      el.hidden = false;
-      el.textContent = X.custom(custom, fmtUsd(custom * rate));
-      return;
-    }
-    el.hidden = false;
-    el.textContent = X.equiv((tipInfo.amounts || []).map((n) => n + ' ★ ≈ ' + fmtUsd(n * rate)));
+    const text = custom >= (tipInfo.min || 10)
+      ? X.custom(custom, fmtUsd(custom * rate))
+      : X.equiv((tipInfo.amounts || []).map((n) => n + ' ★ ≈ ' + fmtUsd(n * rate)));
+    el.title = text;
+    el.setAttribute('aria-label', text);
   }
+
+  /* small monochrome marks, drawn inline: the link says its name, the mark just helps */
+  const TIP_ICONS = {
+    revolut: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M5 3h9.2c3.7 0 6.3 2.2 6.3 5.7 0 2.7-1.5 4.6-4 5.4l4.6 6.9h-5.4l-3.9-6.2H10V21H5V3zm5 4.2v4.6h3.9c1.5 0 2.5-.9 2.5-2.3s-1-2.3-2.5-2.3H10z"/></svg>',
+    kofi: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h12v6.5A4.5 4.5 0 0 1 11.5 19h-3A4.5 4.5 0 0 1 4 14.5V8z"/><path d="M16 9.5h1.8a2.7 2.7 0 0 1 0 5.4H16"/><path d="M10 5.2c-.9-1 .9-1.6 0-2.7"/></svg>',
+    paypal: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M8.7 3h5.5c2.9 0 4.6 1.5 4.3 4-.4 3-2.4 4.5-5.3 4.5h-2l-.8 4.9H7l1.7-13.4zm2.3 2.3-.5 4h1.8c1.4 0 2.3-.7 2.5-2 .1-1.3-.7-2-2-2h-1.8z"/></svg>',
+    liberapay: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 20.5 4.6 13a4.9 4.9 0 0 1 7-6.9l.4.4.4-.4a4.9 4.9 0 1 1 7 6.9L12 20.5z"/></svg>',
+  };
 
   function renderTipLinks() {
     const el = $('#tipLinks');
@@ -3781,7 +3787,10 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const X = TIP_EXTRA[lang] || TIP_EXTRA.en;
     el.hidden = false;
     el.innerHTML = escapeHtml(X.others) + ': ' + links
-      .map((l) => '<a href="' + escapeHtml(l.url) + '" target="_blank" rel="noopener">' + escapeHtml(l.name) + '</a>')
+      .map((l) => {
+        const icon = TIP_ICONS[String(l.name || '').toLowerCase().replace(/[-\s]/g, '')] || '';
+        return '<a href="' + escapeHtml(l.url) + '" target="_blank" rel="noopener">' + icon + escapeHtml(l.name) + '</a>';
+      })
       .join(' · ');
   }
 

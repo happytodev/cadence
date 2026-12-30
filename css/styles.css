@@ -884,7 +884,14 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .tip-note.is-error { color: var(--fluo); }
 #btnTip { padding: 0; }
 
-.tip-equiv { font-family: var(--mono); font-size: 11px; color: var(--muted); margin: 6px 0 0; }
+.tip-amounts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tip-amounts .tip-row { margin: 0; }
+.tip-info { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: none;
+  color: var(--muted); font-family: var(--mono); font-size: 11px; font-weight: 600; line-height: 1; padding: 0;
+  cursor: help; }
+.tip-info:hover, .tip-info:focus-visible { color: var(--accent); border-color: var(--accent); outline: none; }
+.tip-links a { display: inline-flex; align-items: center; gap: 5px; }
+.tip-links svg { width: 14px; height: 14px; flex: 0 0 auto; }
 .tip-custom { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 0; }
 .tip-custom input { width: 92px; padding: 6px 8px; font-family: var(--mono); font-size: 13px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }

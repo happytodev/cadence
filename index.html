@@ -296,12 +296,14 @@
   <h2 id="tipTitle">Support Cadence</h2>
   <p>Cadence is free, open source and has no ads. If it helps you focus, you can leave a tip with Telegram Stars — no advantage, no extra feature, just thanks for the cubes.</p>
   <p class="tip-count" id="tipCount" hidden></p>
-  <div class="tip-row" id="tipAmounts" role="group" aria-label="Amount in Stars">
-    <button class="btn" type="button" data-stars="50">50 ★</button>
-    <button class="btn" type="button" data-stars="150">150 ★</button>
-    <button class="btn ghost" type="button" data-stars="500">500 ★</button>
+  <div class="tip-amounts">
+    <div class="tip-row" id="tipAmounts" role="group" aria-label="Amount in Stars">
+      <button class="btn" type="button" data-stars="50">50 ★</button>
+      <button class="btn" type="button" data-stars="150">150 ★</button>
+      <button class="btn ghost" type="button" data-stars="500">500 ★</button>
+    </div>
+    <button class="tip-info" id="tipInfo" type="button" aria-label="What is a Star worth?">i</button>
   </div>
-  <p class="tip-equiv" id="tipEquiv" hidden></p>
   <div class="tip-custom">
     <label class="eyebrow" for="tipCustom">Another amount</label>
     <input id="tipCustom" type="number" min="10" max="10000" step="10" inputmode="numeric" placeholder="100">
