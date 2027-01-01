@@ -1449,9 +1449,12 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     // Buddy the mascot: focusing (narrow eyes), break (asleep), done (hops 3 times)
     const mascotEl = $('#mascot');
     if (mascotEl && !mascotEl.classList.contains('m-grab')) {
-      const mood = status === 'running' ? (mode === 'focus' ? 'focus' : 'break')
+      let mood = status === 'running' ? (mode === 'focus' ? 'focus' : 'break')
         : status === 'overflow' ? 'done'
           : 'idle';
+      // asked a question on a break: Cuby wakes up to answer (no zzz while the panel is open)
+      const cubyPanel = $('#cubyPanel');
+      if (mood === 'break' && cubyPanel && !cubyPanel.hidden) mood = 'idle';
       mascotEl.setAttribute('class', 'mascot m-' + mood);
     }
 
@@ -3985,7 +3988,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v1.1.0';
+  const APP_VERSION = 'v1.1.1';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -4947,6 +4950,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       const inp = $('#cubyAsk');
       if (inp) inp.focus({ preventScroll: true });
     }
+    renderTimer();   // opening/closing the panel switches Cuby between asleep and awake
   }
 
   if ($('#cubyBtn')) $('#cubyBtn').addEventListener('click', () => cubyShow());
@@ -5309,16 +5313,18 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const list = logExportRows();
     const { head, body } = logTable(list);
     const m = logMetrics(list);
-    const PAGE_W = 595.28, PAGE_H = 841.89, M = 40;
+    const PAGE_W = 595.28, PAGE_H = 841.89, M = 36;
+    // table = M … PAGE_W − M (523.28 pt); columns must stay inside it, otherwise the
+    // rule lines end before the last column and look broken
     const cols = [
-      { x: M, w: 58, key: 0, title: 'Date' },
-      { x: M + 62, w: 46, key: 1, title: 'Start' },
-      { x: M + 112, w: 46, key: 2, title: 'End' },
-      { x: M + 162, w: 74, key: 3, title: 'Kind' },
-      { x: M + 240, w: 30, key: 4, title: 'Min', right: true },
-      { x: M + 276, w: 76, key: 7, title: 'Project' },
-      { x: M + 356, w: 135, key: 8, title: 'Task' },
-      { x: M + 495, w: 60, key: 9, title: 'Note' },
+      { x: M, w: 54, key: 0, title: 'Date' },
+      { x: M + 58, w: 38, key: 1, title: 'Start' },
+      { x: M + 100, w: 38, key: 2, title: 'End' },
+      { x: M + 142, w: 70, key: 3, title: 'Kind' },
+      { x: M + 216, w: 24, key: 4, title: 'Min', right: true },
+      { x: M + 244, w: 84, key: 7, title: 'Project' },
+      { x: M + 332, w: 132, key: 8, title: 'Task' },
+      { x: M + 468, w: 55.28, key: 9, title: 'Note' },
     ];
     const label = logLabel();
     const pages = [];
