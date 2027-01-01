@@ -392,6 +392,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   let pendingDrop = null;
   let panelsDirty = true;
   let animateCubes = false;
+  let pileSettleAnim = false;   // true only for the re-simulation right after a cube landed
   let lastCubeSig = '';
   let lastPileBox = { w: 0, h: 0 };
   let newProjColor = PALETTE[0].color;
@@ -1658,8 +1659,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     renderTaskProjectPick();
     renderTimeViews();
     renderPeriods();
-    renderCubes();
+    // the legend first: its rows change height with the period counts, and the tray is
+    // measured after it — simulating before the legend was drawn made the heap jump once
+    // the tray settled to its real height
     renderLegend();
+    renderCubes();
     renderTrophies();
   }
 
@@ -1935,6 +1939,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       window.setTimeout(() => {
         lastCubeSig = '';
         panelsDirty = true;
+        pileSettleAnim = true;   // this render may slide the neighbours the newcomer pushed
         render();
       }, 40);
     }, DROP_FLIGHT);
@@ -1946,6 +1951,11 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const grid = !!S.arranged;
     const animate = animateCubes;
     animateCubes = false;
+    // the "cubes fall into their new place" slide is only for the settle pass after a
+    // landing. On a period switch or a tray resize the whole heap is re-simulated (same
+    // cubes, new box → new layout): animating that made every cube look alive.
+    const settle = pileSettleAnim;
+    pileSettleAnim = false;
     field.dataset.mode = grid ? 'grid' : 'pile';
 
     const w = field.clientWidth || 600;
@@ -1990,7 +2000,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     // moved fall into their new place instead of jumping there — after the new cube has
     // come down, if one is on its way
     const landing = pendingDrop && !grid && !reducedMotion() ? DROP_FLIGHT + 120 : 0;
-    if (!grid && !reducedMotion()) {
+    if (!grid && !reducedMotion() && settle) {
       const els = Array.from(field.children);
       shown.forEach((c, i) => {
         const p = prevPile.get(c.id);
@@ -2011,7 +2021,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
     // after a landing the heap is re-simulated: the cubes that fell get their slide above,
     // and a cube that was not there before (an overflow one) drops in with a little pop
-    if (!grid && !pendingDrop && !reducedMotion() && prevPile && prevPile.size) {
+    if (!grid && settle && !reducedMotion() && prevPile && prevPile.size) {
       const elsPop = Array.from(field.children);
       shown.forEach((c, i) => {
         if (prevPile.has(c.id)) return;
@@ -3910,7 +3920,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v1.0.0';
+  const APP_VERSION = 'v1.0.1';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
