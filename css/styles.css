@@ -932,3 +932,76 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
   border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); }
 .tip-links { font-size: 13px; margin: 4px 0 10px; color: var(--muted); }
 .tip-links a { color: var(--accent); }
+
+/* ---------- Activity log (v1.1.0) ---------- */
+.log-card { padding-bottom: 12px; container-type: inline-size; }
+.log-head h2 { margin: 0; }
+.log-summary { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+.log-summary b { color: var(--ink); font-weight: 500; }
+.log-periods { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.log-periods .chip { font-family: var(--mono); font-size: 11.5px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.log-periods .chip:hover { border-color: var(--accent); }
+.log-periods .chip.is-on { border-color: var(--accent); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.log-periods .chip i { font-style: normal; color: var(--muted); }
+.log-periods .chip.is-on i { color: var(--accent); }
+.log-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.log-field { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.log-field input[type=date], .log-field select { font: inherit; font-size: 11.5px; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; }
+.log-field input[type=date]:focus-visible, .log-field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.log-sep { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.log-clear { font-family: var(--mono); font-size: 10.5px; background: none; border: 0; color: var(--accent); cursor: pointer; text-decoration: underline; padding: 0; }
+.log-clear[hidden] { display: none; }
+.log-exports { margin-left: auto; display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.log-list { margin-top: 12px; border-top: 1px solid var(--line); }
+.log-day { border-bottom: 1px solid var(--line-soft); padding: 10px 0 6px; }
+.log-day-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.log-day-name { font-family: var(--serif, Georgia, serif); font-size: 15px; font-weight: 700; color: var(--ink); }
+.log-day-name span { font-family: var(--mono); font-size: 10px; font-weight: 400; letter-spacing: .05em; color: var(--muted); margin-left: 6px; }
+.log-day-tot { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+.log-row { display: grid; grid-template-columns: 96px 102px 66px 150px minmax(0, 1fr) auto;
+  align-items: center; gap: 2px 10px; padding: 6px 4px; border-radius: 8px; font-size: 12.5px; }
+.log-row + .log-row { border-top: 1px dashed var(--line-soft); }
+.log-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.log-row.is-break { color: var(--muted); }
+.log-t { font-family: var(--mono); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.log-t small { color: var(--muted); font-size: 10px; }
+.log-badge { justify-self: start; font-family: var(--mono); font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+.log-badge.focus { color: var(--accent); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+.log-badge.break { color: #4d6b8a; border: 1px solid color-mix(in srgb, #4d6b8a 40%, transparent); }
+.log-badge.skipped { color: var(--muted); border: 1px solid var(--line); }
+.log-dur { font-family: var(--mono); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.log-dur em { font-style: normal; color: var(--fluo); }
+.log-proj { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; }
+.log-proj i { width: 9px; height: 9px; border-radius: 2px; background: var(--pc, #8b8578); flex: 0 0 9px; }
+.log-proj span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-task { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.log-note { font-family: var(--mono); font-size: 10px; color: var(--muted); white-space: nowrap; justify-self: end; }
+.log-empty { padding: 24px 6px; text-align: center; color: var(--muted); font-size: 13px; }
+.log-more { display: flex; justify-content: center; padding: 10px 0 2px; }
+.log-more[hidden] { display: none; }
+@media (max-width: 640px) {
+  .log-exports { margin-left: 0; }
+  .log-row { grid-template-columns: 1fr auto; gap: 2px 8px; padding: 7px 4px; }
+  .log-badge { display: none; }
+  .log-t { grid-column: 1; grid-row: 1; }
+  .log-dur { grid-column: 2; grid-row: 1; justify-self: end; }
+  .log-proj { grid-column: 1; grid-row: 2; }
+  .log-task { grid-column: 1 / -1; grid-row: 3; white-space: normal; }
+  .log-note { grid-column: 1 / -1; grid-row: 4; justify-self: start; }
+}
+
+/* the log card can live in a narrow column (two-column layout): stack the row as soon
+   as the CARD is narrow, not the viewport */
+@container (max-width: 600px) {
+  .log-exports { margin-left: 0; }
+  .log-row { grid-template-columns: 1fr auto; gap: 2px 8px; padding: 7px 4px; }
+  .log-badge { display: none; }
+  .log-t { grid-column: 1; grid-row: 1; }
+  .log-dur { grid-column: 2; grid-row: 1; justify-self: end; }
+  .log-proj { grid-column: 1; grid-row: 2; }
+  .log-task { grid-column: 1 / -1; grid-row: 3; white-space: normal; }
+  .log-note { grid-column: 1 / -1; grid-row: 4; justify-self: start; }
+}

@@ -204,6 +204,39 @@
       <p class="stats-life" id="statLife"></p>
     </section>
 
+    <section class="card log-card" id="logCard" aria-label="Log">
+      <div class="log-head"><h2>Log</h2></div>
+      <div class="log-summary" id="logSummary">—</div>
+      <div class="log-periods" id="logPeriods" role="tablist" aria-label="Period">
+        <button class="chip" data-period="day" type="button">Today <i>0</i></button>
+        <button class="chip" data-period="week" type="button">This week <i>0</i></button>
+        <button class="chip" data-period="month" type="button">This month <i>0</i></button>
+        <button class="chip" data-period="year" type="button">This year <i>0</i></button>
+        <button class="chip" data-period="all" type="button">All time <i>0</i></button>
+      </div>
+      <div class="log-filters">
+        <label class="log-field">from <input type="date" id="logFrom"></label>
+        <span class="log-sep">→</span>
+        <label class="log-field">to <input type="date" id="logTo"></label>
+        <button class="log-clear" id="logClearRange" type="button" hidden>clear range</button>
+        <label class="log-field">kind
+          <select id="logKind">
+            <option value="all">All</option>
+            <option value="focus">Focus</option>
+            <option value="breaks">Breaks</option>
+          </select>
+        </label>
+        <label class="log-field">project <select id="logProject"><option value="all">All</option></select></label>
+        <span class="log-exports">
+          <button class="btn small" id="logCsv" type="button">Export CSV</button>
+          <button class="btn small" id="logXlsx" type="button">Export Excel</button>
+          <button class="btn small" id="logPdf" type="button">Export PDF</button>
+        </span>
+      </div>
+      <div class="log-list" id="logList"></div>
+      <div class="log-more" id="logMoreWrap" hidden><button class="btn small" id="logMore" type="button">Show more</button></div>
+    </section>
+
     <section class="card settings" aria-label="Settings">
       <details id="settingsDetails">
         <summary class="head-summary">

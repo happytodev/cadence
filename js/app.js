@@ -131,6 +131,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     tasks: [],
     activeTaskId: null,
     sessions: [],
+    breaks: [],
     cycle: 0,
     arranged: false,
     ui: { theme: 'light', accent: 'brick', trophyTheme: 'all', cubePeriod: 'day', timeTab: 'projects', timeRange: 'week' },
@@ -285,6 +286,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       };
     }
     S.sessions = rows.sort((a, b) => a.ts - b.ts);
+    if (!Array.isArray(S.breaks)) S.breaks = [];
     rows.forEach((r) => storedSessions.set(r.id, JSON.stringify(r)));
     // a task that is both over plan and planned again: the over-plan blocks fold back
     // into the plan (spent = done against the plan, over = beyond it)
@@ -389,6 +391,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   let lastTick = 0;
   let speed = Number(new URLSearchParams(location.search).get('speed')) > 1 ? Number(new URLSearchParams(location.search).get('speed')) : 1;
   let overflowSessionId = null;
+  let breakStartedAt = 0;        // wall ms when the current break really started running
   let pendingDrop = null;
   let panelsDirty = true;
   let animateCubes = false;
@@ -928,6 +931,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const session = {
       id: 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
       ts: Date.now(),
+      // wall-clock start (the log shows from → to); older sessions derive it from ts − seconds
+      startedAt: Date.now() - Math.round(seconds * 1000),
       projectId: pid,
       color: proj(pid).color,
       taskTitle: task ? task.title : null,
@@ -1080,6 +1085,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
           overflowMs = over;
           onFocusZero();
         } else {
+          recordBreak('done');
           onBreakZero();   // a break ends straight into focus — never into overflow
           return;
         }
@@ -1147,6 +1153,9 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     // the dots count the focus blocks of the current group: leaving the long break —
     // finished, skipped or switched away — starts a fresh group of dots
     const leavingLong = mode === 'long' && next !== 'long';
+    // leaving a break for another mode (clicking a tab, skipping…) closes its log row
+    if (breakStartedAt && next !== mode) recordBreak('reset');
+    breakStartedAt = 0;
     mode = next;
     if (leavingLong) S.cycle = 0;
     status = 'idle';
@@ -1168,6 +1177,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (status === 'idle' || status === 'paused') {
       if (status === 'idle') { focusParts = []; partMs = 0; partTaskId = S.activeTaskId || null; }
       if (mirrored) mirrored = false;
+      if (mode !== 'focus' && !breakStartedAt) breakStartedAt = Date.now();
       status = 'running';
       startLoop();
       try {
@@ -1226,6 +1236,29 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     });
   }
 
+  // a break is an activity too: kind, start, active seconds, planned seconds, outcome.
+  // Kept in S.breaks (never in S.sessions) so cubes, stats and trophies ignore it.
+  function recordBreak(outcome) {
+    if (mirrored || mode === 'focus') return;
+    const active = Math.max(0, Math.round(elapsedMs / 1000));
+    if (!breakStartedAt && active <= 0 && outcome !== 'done') return;   // never started
+    const planned = Math.max(0, Math.round(durationMs(mode) / 1000));
+    const b = {
+      id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      kind: mode === 'long' ? 'long' : 'short',
+      start: breakStartedAt || (Date.now() - active * 1000),
+      seconds: outcome === 'done' ? planned : active,
+      planned,
+      ts: Date.now(),
+      outcome: ['done', 'skipped', 'reset'].includes(outcome) ? outcome : 'done',
+    };
+    S.breaks.push(b);
+    if (S.breaks.length > 5000) S.breaks.splice(0, S.breaks.length - 5000);
+    breakStartedAt = 0;
+    save();
+    panelsDirty = true;
+  }
+
   function leavePartial() {
     if ((status === 'running' || status === 'paused') && elapsedMs > 5000 && mode === 'focus') {
       recordFocus(elapsedMs / 1000, true);
@@ -1260,6 +1293,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       setMode(nextBreakMode());
       if (S.settings.autoBreak) start();
     } else {
+      recordBreak('skipped');
       setMode('focus');
       if (S.settings.autoFocus) start();
     }
@@ -1267,6 +1301,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
 
   function resetTimer() {
     leavePartial();
+    if (mode !== 'focus') recordBreak('reset');
     overflowSessionId = null;
     setMode(mode);
   }
@@ -1665,6 +1700,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     renderLegend();
     renderCubes();
     renderTrophies();
+    renderLog();
   }
 
   /* the little drawing shown in the collapsible header while a quest is on: its own cell
@@ -3406,6 +3442,18 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       .filter((x) => x && typeof x === 'object' && !Array.isArray(x) && x.id != null)
       .map((x) => ({ ...JSON.parse(JSON.stringify(x)), id: safeId(x.id).slice(0, 60) || String(Math.random()).slice(2) }));
 
+    const breaks = (Array.isArray(src.breaks) ? src.breaks : []).slice(-5000)
+      .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+      .map((x, i) => ({
+        id: safeId(x.id).slice(0, 40) || ('b' + Date.now().toString(36) + i),
+        kind: x.kind === 'long' ? 'long' : 'short',
+        start: safeInt(x.start, 0, 9e15, 0) || safeInt(x.ts, 0, 9e15, 0),
+        seconds: safeInt(x.seconds, 0, 36000, 0),
+        planned: safeInt(x.planned, 0, 36000, 0),
+        ts: safeInt(x.ts, 0, 9e15, 0),
+        outcome: ['done', 'skipped', 'reset'].includes(x.outcome) ? x.outcome : 'done',
+      }));
+
     const filled = {};
     if (src.filled && typeof src.filled === 'object' && !Array.isArray(src.filled)) {
       for (const [k, v] of Object.entries(src.filled).slice(0, 500)) {
@@ -3461,6 +3509,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       projects,
       tasks,
       sessions,
+      breaks,
       filled,
       quest,
       questAt: safeInt(src.questAt, 0, 9e15, 0),
@@ -3620,6 +3669,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       projects: S.projects,
       tasks: S.tasks,
       sessions: S.sessions,
+      breaks: S.breaks || [],
       filled: S.filled || {},
       quest: S.quest || null,
       questAt: S.questAt || 0,
@@ -3668,6 +3718,19 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     delP.forEach((id) => pMap.delete(id));
     if (!pMap.has('none') && local.projects[0]) pMap.set('none', local.projects[0]);
 
+    const bMap = new Map();
+    [...(local.breaks || []), ...(remote.breaks || [])].forEach((b) => {
+      if (!b || typeof b !== 'object' || b.id == null) return;
+      const cur = bMap.get(b.id);
+      if (!cur) bMap.set(b.id, b);
+      else {
+        // same break on both sides: the longer active time (or a done outcome) wins
+        const rank = (x) => (x.outcome === 'done' ? 1e9 : 0) + (Number(x.seconds) || 0);
+        if (rank(b) > rank(cur)) bMap.set(b.id, b);
+      }
+    });
+    const breaks = [...bMap.values()].sort((a, b) => Number(a.start || a.ts || 0) - Number(b.start || b.ts || 0)).slice(-5000);
+
     const filled = {};
     new Set([...Object.keys(local.filled || {}), ...Object.keys(remote.filled || {})]).forEach((k) => {
       filled[k] = Math.max((local.filled || {})[k] || 0, (remote.filled || {})[k] || 0);
@@ -3678,6 +3741,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       projects: [...pMap.values()],
       tasks: [...tMap.values()],
       sessions: [...sMap.values()].sort((a, b) => a.ts - b.ts),
+      breaks,
       filled,
       // an unpin is a change as much as a pin: the most recent decision wins, not "who has one"
       quest: Number(local.questAt || 0) >= Number(remote.questAt || 0) ? (local.quest || null) : (remote.quest || null),
@@ -3694,6 +3758,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     S.projects = m.projects;
     S.tasks = m.tasks;
     S.sessions = m.sessions;
+    if (Array.isArray(m.breaks)) S.breaks = m.breaks;
     S.filled = m.filled;
     S.quest = m.quest;
     S.questAt = Number(m.questAt || S.questAt || 0);
@@ -3920,7 +3985,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v1.0.1';
+  const APP_VERSION = 'v1.1.0';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -4905,6 +4970,452 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     cubyShow(false);
   });
   if ($('#setWater')) $('#setWater').checked = S.settings.water !== false;
+
+  /* ================================================================== */
+  /* Activity log (v1.1.0): focus blocks + breaks, filters, exports      */
+  /* ================================================================== */
+  const LOG_PERIODS = [{ id: 'day', key: 'today' }, { id: 'week' }, { id: 'month' }, { id: 'year' }, { id: 'all' }];
+  const logState = { period: 'week', from: '', to: '', kind: 'all', project: 'all', shown: 40 };
+  const logProj = (id) => S.projects.find((x) => x.id === id) || S.projects[0];
+
+  function logDayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function logYmd(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function logHM(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
+  function logDur(min) {
+    const m = Math.max(0, Math.round(min));
+    return m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + pad2(m % 60) : '') : m + ' min';
+  }
+  function logRows() {
+    const out = [];
+    for (const s of S.sessions) {
+      const sec = Math.max(0, Number(s.seconds) || 0);
+      const started = Number.isFinite(s.startedAt) ? s.startedAt : (s.ts - Math.round(sec * 1000));
+      const minutes = Math.max(0, Math.round(sec / 60));
+      const over = Math.max(0, s.overflowMin != null ? Math.round(Number(s.overflowMin) || 0) : Math.round((Number(s.overflowSeconds) || 0) / 60));
+      out.push({ id: s.id, kind: 'focus', start: started, end: started + (minutes + over) * 60000, minutes, overflowMin: over, partial: !!s.partial, projectId: s.projectId, task: s.taskTitle || '' });
+    }
+    for (const b of (S.breaks || [])) {
+      const sec = Math.max(0, Number(b.seconds) || 0);
+      const start = Number.isFinite(b.start) ? b.start : ((Number(b.ts) || Date.now()) - sec * 1000);
+      out.push({ id: b.id, kind: b.kind === 'long' ? 'long' : 'short', start, end: start + sec * 1000, minutes: Math.round(sec / 60), plannedMin: Math.round((Number(b.planned) || 0) / 60), outcome: b.outcome || 'done', projectId: 'none', task: '' });
+    }
+    out.sort((a, b) => b.start - a.start);
+    return out;
+  }
+  function logPeriodRange(period) {
+    const now = new Date();
+    const t0 = logDayStart(now);
+    const tomorrow = new Date(t0.getTime() + 86400000);
+    if (period === 'day') return [t0, tomorrow];
+    if (period === 'week') {
+      const offset = (t0.getDay() + 6) % 7;                 // Monday = 0
+      return [new Date(t0.getTime() - offset * 86400000), tomorrow];
+    }
+    if (period === 'month') return [new Date(now.getFullYear(), now.getMonth(), 1), tomorrow];
+    if (period === 'year') return [new Date(now.getFullYear(), 0, 1), tomorrow];
+    return [new Date(1970, 0, 1), tomorrow];
+  }
+  function logRangeActive() { return !!(logState.from || logState.to); }
+  function logFiltered(ignoreKind = false, ignoreProject = false) {
+    let list = logRows();
+    if (logRangeActive()) {
+      const a = logState.from ? new Date(logState.from + 'T00:00:00') : new Date(1970, 0, 1);
+      const b = logState.to ? new Date(logState.to + 'T23:59:59.999') : new Date(8640000000000000);
+      list = list.filter((r) => r.start >= a && r.start <= b);
+    } else {
+      const [a, b] = logPeriodRange(logState.period);
+      list = list.filter((r) => r.start >= a && r.start < b);
+    }
+    if (!ignoreKind && logState.kind !== 'all') list = list.filter((r) => (logState.kind === 'focus' ? r.kind === 'focus' : r.kind !== 'focus'));
+    if (!ignoreProject && logState.project !== 'all') list = list.filter((r) => (r.kind === 'focus' ? r.projectId : 'none') === logState.project);
+    return list;
+  }
+  function logPeriodRows(period) {
+    const [a, b] = logPeriodRange(period);
+    return logRows().filter((r) => r.start >= a && r.start < b);
+  }
+  function logMetrics(list) {
+    const focus = list.filter((r) => r.kind === 'focus');
+    const breaks = list.filter((r) => r.kind !== 'focus');
+    const focusMin = focus.reduce((n, r) => n + r.minutes + (r.overflowMin || 0), 0);
+    const breakMin = breaks.reduce((n, r) => n + r.minutes, 0);
+    const days = new Set(focus.map((r) => logYmd(new Date(r.start))));
+    return {
+      blocks: focus.length, focusMin, focusHours: focusMin / 60,
+      breakCount: breaks.length, breakMin, breakHours: breakMin / 60,
+      activeDays: days.size, avgMin: days.size ? focusMin / days.size : 0,
+    };
+  }
+  function logLabel() {
+    if (logRangeActive()) return (logState.from || '…') + ' → ' + (logState.to || '…');
+    return ({ day: 'Today', week: 'This week', month: 'This month', year: 'This year', all: 'All time' })[logState.period] || 'All time';
+  }
+  function logKindInfo(r) {
+    if (r.kind === 'focus') return { cls: 'focus', label: r.partial ? 'Focus · partial' : (r.overflowMin ? 'Focus + over' : 'Focus') };
+    return { cls: 'break' + (r.outcome === 'skipped' ? ' skipped' : ''), label: r.kind === 'long' ? 'Long break' : 'Short break' };
+  }
+  const LOG_KIND_TEXT = { en: { done: 'done', skipped: 'skipped', reset: 'reset', early: 'stopped early' }, fr: { done: 'terminée', skipped: 'passée', reset: 'abandonnée', early: 'arrêté avant la fin' }, pl: { done: 'zrobiona', skipped: 'pominięta', reset: 'przerwana', early: 'przerwany' } };
+  const logL10n = () => LOG_KIND_TEXT[cubyLang()] || LOG_KIND_TEXT.en;
+
+  function renderLog() {
+    const wrap = $('#logCard');
+    if (!wrap) return;
+    // chips counts
+    document.querySelectorAll('#logPeriods .chip').forEach((c) => {
+      const n = logPeriodRows(c.dataset.period).length;
+      const i = c.querySelector('i');
+      if (i) i.textContent = n;
+      const on = !logRangeActive() && logState.period === c.dataset.period;
+      c.classList.toggle('is-on', on);
+      c.setAttribute('aria-selected', String(on));
+    });
+    // project select
+    const sel = $('#logProject');
+    if (sel) {
+      const want = '<option value="all">All</option>' + S.projects.map((x) => `<option value="${escapeHtml(String(x.id))}">${escapeHtml(x.name)}</option>`).join('') + '<option value="none">No project</option>';
+      if (sel.dataset.sig !== want) {
+        sel.innerHTML = want;
+        sel.dataset.sig = want;
+      }
+      sel.value = logState.project;
+    }
+
+    const list = logFiltered();
+    const m = logMetrics(list);
+    const bits = [];
+    if (logState.kind !== 'breaks') bits.push(`<span>${m.blocks} focus block${m.blocks === 1 ? '' : 's'}</span>`, `<span>${logDur(m.focusMin)} focused</span>`);
+    if (logState.kind !== 'focus' && m.breakCount) bits.push(`<span>${m.breakCount} break${m.breakCount === 1 ? '' : 's'}</span>`);
+    if (!bits.length) bits.push('<span>0 focus block</span>');
+    const sum = $('#logSummary');
+    if (sum) sum.innerHTML = `<b>${escapeHtml(logLabel())}</b> · ` + bits.join(' · ');
+    const clr = $('#logClearRange');
+    if (clr) clr.hidden = !logRangeActive();
+
+    const box = $('#logList');
+    if (!box) return;
+    box.innerHTML = '';
+    if (!list.length) {
+      const msg = (logState.kind === 'breaks' && !logRangeActive())
+        ? 'No break recorded in this period yet — breaks are logged from the version that brought the log.'
+        : 'Nothing matches this filter.';
+      const d = document.createElement('div');
+      d.className = 'log-empty';
+      d.textContent = msg;
+      box.appendChild(d);
+      const mw = $('#logMoreWrap');
+      if (mw) mw.hidden = true;
+      return;
+    }
+    // group by day
+    const days = [];
+    const seen = new Map();
+    for (const r of list) {
+      const k = logYmd(new Date(r.start));
+      if (!seen.has(k)) { const g = { key: k, date: logDayStart(new Date(r.start)), items: [] }; seen.set(k, g); days.push(g); }
+      seen.get(k).items.push(r);
+    }
+    let drawn = 0;
+    const total = list.length;
+    const l10 = logL10n();
+    const loc = lang === 'fr' ? 'fr-FR' : (lang === 'pl' ? 'pl-PL' : 'en-GB');
+    for (const g of days) {
+      if (drawn >= logState.shown) break;
+      const dayFocus = g.items.filter((r) => r.kind === 'focus');
+      const dayMin = dayFocus.reduce((n, r) => n + r.minutes + (r.overflowMin || 0), 0);
+      const dayBr = g.items.length - dayFocus.length;
+      const dayEl = document.createElement('div');
+      dayEl.className = 'log-day';
+      const head = document.createElement('div');
+      head.className = 'log-day-head';
+      const dn = g.date.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
+      head.innerHTML = `<div class="log-day-name">${escapeHtml(dn)}<span>${g.key}</span></div>`
+        + `<div class="log-day-tot"><span>${dayFocus.length} block${dayFocus.length === 1 ? '' : 's'}</span> · <span>${logDur(dayMin)}</span>${dayBr ? ' · <span>' + dayBr + ' break' + (dayBr === 1 ? '' : 's') + '</span>' : ''}</div>`;
+      dayEl.appendChild(head);
+      for (const r of g.items) {
+        if (drawn >= logState.shown) break;
+        const ki = logKindInfo(r);
+        const row = document.createElement('div');
+        row.className = 'log-row' + (r.kind === 'focus' ? '' : ' is-break');
+        const endTxt = r.minutes ? ' <small>→ ' + escapeHtml(logHM(new Date(r.end))) + '</small>' : '';
+        const durTxt = r.kind === 'focus'
+          ? `${escapeHtml(String(r.minutes))} min` + (r.overflowMin ? ` <em title="${r.overflowMin} overflow minutes">+${escapeHtml(String(r.overflowMin))}</em>` : '')
+          : (r.minutes ? `${escapeHtml(String(r.minutes))} min` : '—');
+        const p = logProj(r.projectId);
+        const projCell = r.kind === 'focus'
+          ? `<i style="--pc:${safeColor(p.color)}"></i><span>${escapeHtml(p.name)}</span>`
+          : '<span class="log-dash">—</span>';
+        let note = '';
+        if (r.kind === 'focus') note = r.partial ? l10.early : '';
+        else note = l10[r.outcome] || r.outcome;
+        row.innerHTML = `<div class="log-t">${escapeHtml(logHM(new Date(r.start)))}${endTxt}</div>`
+          + `<div class="log-badge ${ki.cls}">${escapeHtml(ki.label)}</div>`
+          + `<div class="log-dur">${durTxt}</div>`
+          + `<div class="log-proj">${projCell}</div>`
+          + `<div class="log-task">${escapeHtml(r.kind === 'focus' ? r.task : (r.kind === 'long' ? 'Long break' : 'Short break'))}</div>`
+          + `<div class="log-note">${escapeHtml(note)}</div>`;
+        dayEl.appendChild(row);
+        drawn++;
+      }
+      box.appendChild(dayEl);
+    }
+    const mw = $('#logMoreWrap');
+    if (mw) mw.hidden = drawn >= total;
+    const mb = $('#logMore');
+    if (mb) mb.textContent = `Show more (${total - drawn} left)`;
+  }
+
+  /* ---------- log exports (CSV, XLSX, PDF) with a summary block ---------- */
+  function logExportRows() { return logFiltered().slice().sort((a, b) => a.start - b.start); }
+  function logTable(list) {
+    const head = ['Date', 'Start', 'End', 'Kind', 'Minutes', 'OverflowMinutes', 'PlannedMinutes', 'Project', 'Task', 'Note'];
+    const l10 = LOG_KIND_TEXT.en;
+    const body = list.map((r) => [
+      logYmd(new Date(r.start)), logHM(new Date(r.start)), r.minutes ? logHM(new Date(r.end)) : '',
+      r.kind === 'focus' ? (r.partial ? 'Focus (partial)' : 'Focus') : (r.kind === 'long' ? 'Long break' : 'Short break'),
+      r.minutes, r.kind === 'focus' ? (r.overflowMin || 0) : 0, r.plannedMin || 25,
+      r.kind === 'focus' ? logProj(r.projectId).name : '', r.kind === 'focus' ? r.task : '',
+      r.kind === 'focus' ? (r.partial ? l10.early : '') : (l10[r.outcome] || r.outcome),
+    ]);
+    return { head, body };
+  }
+  function logSummaryLines(list) {
+    const m = logMetrics(list);
+    return [
+      ['Focus blocks', m.blocks],
+      ['Focus minutes', m.focusMin],
+      ['Focus hours', m.focusHours.toFixed(1)],
+      ['Breaks', m.breakCount],
+      ['Break minutes', m.breakMin],
+      ['Break hours', m.breakHours.toFixed(1)],
+      ['Active days', m.activeDays],
+      ['Average focus per active day (minutes)', m.avgMin.toFixed(0)],
+    ];
+  }
+  function logFileBase() {
+    const r = logRangeActive() ? (logState.from || 'start') + '_' + (logState.to || 'end') : logState.period;
+    return 'cadence-log-' + r;
+  }
+  function saveBlob(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  function buildLogCsv() {
+    const list = logExportRows();
+    const { head, body } = logTable(list);
+    const cell = (v) => { let x = String(v == null ? '' : v); if (/[";\n\r]/.test(x)) x = '"' + x.replace(/"/g, '""') + '"'; return x; };
+    const lines = [];
+    lines.push(['Cadence activity log', logLabel(), 'generated ' + new Date().toISOString()].map(cell).join(';'));
+    for (const [k, v] of logSummaryLines(list)) lines.push(cell(k) + ';' + cell(v));
+    lines.push('');
+    lines.push(head.map(cell).join(';'));
+    for (const r of body) lines.push(r.map(cell).join(';'));
+    return '\uFEFF' + lines.join('\r\n') + '\r\n';
+  }
+
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(bytes) {
+    let c = 0xFFFFFFFF;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  const te = new TextEncoder();
+  const z16 = (n) => [n & 255, (n >> 8) & 255];
+  const z32 = (n) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+  function zipStore(files) {
+    const chunks = [], central = [];
+    let offset = 0;
+    for (const f of files) {
+      const name = te.encode(f.name);
+      const crc = crc32(f.data), size = f.data.length;
+      const local = [].concat([0x50, 0x4b, 0x03, 0x04], z16(20), z16(0), z16(0), z16(0), z16(0), z32(crc), z32(size), z32(size), z16(name.length), z16(0), Array.from(name));
+      chunks.push(new Uint8Array(local), f.data);
+      central.push([].concat([0x50, 0x4b, 0x01, 0x02], z16(20), z16(20), z16(0), z16(0), z16(0), z16(0), z32(crc), z32(size), z32(size), z16(name.length), z16(0), z16(0), z16(0), z16(0), z32(0), z32(offset), Array.from(name)));
+      offset += local.length + size;
+    }
+    const cd = central.reduce((acc, c) => acc.concat(c), []);
+    const out = [];
+    for (const c of chunks) for (let i = 0; i < c.length; i++) out.push(c[i]);
+    for (const b of cd) out.push(b);
+    out.push(...[0x50, 0x4b, 0x05, 0x06], ...z16(0), ...z16(0), ...z16(central.length), ...z16(central.length), ...z32(cd.length), ...z32(offset), ...z16(0));
+    return new Uint8Array(out);
+  }
+  const xmlEsc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function colName(n) { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+  function buildLogXlsx() {
+    const list = logExportRows();
+    const { head, body } = logTable(list);
+    const summary = logSummaryLines(list);
+    const rowsXml = [];
+    let rn = 1;
+    rowsXml.push(`<row r="${rn}">` + [`<c r="A${rn}" t="inlineStr" s="1"><is><t>${xmlEsc('Cadence activity log — ' + logLabel())}</t></is></c>`].join('') + '</row>');
+    rn++;
+    for (const [k, v] of summary) {
+      rowsXml.push(`<row r="${rn}"><c r="A${rn}" t="inlineStr"><is><t>${xmlEsc(k)}</t></is></c><c r="B${rn}"><v>${Number(v) || 0}</v></c></row>`);
+      rn++;
+    }
+    rn++;                                         // blank separator row
+    const headerRow = rn;
+    rowsXml.push(`<row r="${rn}">` + head.map((hv, ci) => `<c r="${colName(ci)}${rn}" t="inlineStr" s="1"><is><t>${xmlEsc(hv)}</t></is></c>`).join('') + '</row>');
+    rn++;
+    for (const r of body) {
+      rowsXml.push(`<row r="${rn}">` + r.map((v, ci) => {
+        const ref = colName(ci) + rn;
+        return (typeof v === 'number') ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"><is><t>${xmlEsc(v)}</t></is></c>`;
+      }).join('') + '</row>');
+      rn++;
+    }
+    const widths = [15, 8, 8, 16, 9, 17, 15, 15, 28, 15];
+    const cols = widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+    const lastRow = rn - 1;
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${cols}</cols><sheetData>${rowsXml.join('')}</sheetData><autoFilter ref="A${headerRow}:${colName(head.length - 1)}${lastRow}"/></worksheet>`;
+    const files = [
+      { name: '[Content_Types].xml', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`) },
+      { name: '_rels/.rels', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`) },
+      { name: 'xl/workbook.xml', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Log" sheetId="1" r:id="rId1"/></sheets></workbook>`) },
+      { name: 'xl/_rels/workbook.xml.rels', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`) },
+      { name: 'xl/styles.xml', data: te.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf fontId="1" applyFont="1"/></cellXfs></styleSheet>`) },
+      { name: 'xl/worksheets/sheet1.xml', data: te.encode(sheet) },
+    ];
+    return zipStore(files);
+  }
+
+  const PL_FOLD = { 'ą': 'a', 'ć': 'c', 'ę': 'e', 'ł': 'l', 'ń': 'n', 'ó': 'o', 'ś': 's', 'ź': 'z', 'ż': 'z', 'Ą': 'A', 'Ć': 'C', 'Ę': 'E', 'Ł': 'L', 'Ń': 'N', 'Ó': 'O', 'Ś': 'S', 'Ź': 'Z', 'Ż': 'Z' };
+  const pdfStr = (v) => String(v == null ? '' : v).replace(/[ąęćłńóśźżĄĆĘŁŃÓŚŹŻ]/g, (c) => PL_FOLD[c] || c)
+    .replace(/\u2013|\u2014/g, '-')
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '?')
+    .replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const pdfW = (s, size) => String(s).length * size * 0.5;
+  function pdfCrop(s, size, maxW) {
+    let t = String(s == null ? '' : s);
+    if (pdfW(t, size) <= maxW) return t;
+    while (t.length > 1 && pdfW(t + '…', size) > maxW) t = t.slice(0, -1);
+    return t + '…';
+  }
+  function buildLogPdf() {
+    const list = logExportRows();
+    const { head, body } = logTable(list);
+    const m = logMetrics(list);
+    const PAGE_W = 595.28, PAGE_H = 841.89, M = 40;
+    const cols = [
+      { x: M, w: 58, key: 0, title: 'Date' },
+      { x: M + 62, w: 46, key: 1, title: 'Start' },
+      { x: M + 112, w: 46, key: 2, title: 'End' },
+      { x: M + 162, w: 74, key: 3, title: 'Kind' },
+      { x: M + 240, w: 30, key: 4, title: 'Min', right: true },
+      { x: M + 276, w: 76, key: 7, title: 'Project' },
+      { x: M + 356, w: 135, key: 8, title: 'Task' },
+      { x: M + 495, w: 60, key: 9, title: 'Note' },
+    ];
+    const label = logLabel();
+    const pages = [];
+    let ops = [], y = 0;
+    const txt = (size, bold, x, yy, s) => { ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf 1 0 0 1 ${x.toFixed(2)} ${yy.toFixed(2)} Tm (${pdfStr(s)}) Tj ET`); };
+    const line = (x1, y1, x2, y2, gray) => { ops.push(`${gray} ${gray} ${gray} RG 0.6 w ${x1.toFixed(2)} ${y1.toFixed(2)} m ${x2.toFixed(2)} ${y2.toFixed(2)} l S`); };
+    function header(first) {
+      y = PAGE_H - M;
+      if (first) {
+        txt(17, true, M, y - 14, 'Cadence - activity log');
+        txt(9, false, M, y - 30, `${label}  ·  ${list.length} rows  ·  generated ${new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`);
+        txt(8.6, true, M, y - 50, `Focus: ${m.blocks} blocks · ${m.focusMin} min · ${m.focusHours.toFixed(1)} h`);
+        txt(8.6, false, M, y - 63, `Breaks: ${m.breakCount} · ${m.breakMin} min (${m.breakHours.toFixed(1)} h)   ·   Active days: ${m.activeDays}   ·   Average per active day: ${Math.round(m.avgMin)} min (${(m.avgMin / 60).toFixed(1)} h)`);
+        y -= 82;
+      } else {
+        txt(9, false, M, y - 6, `Cadence - activity log  ·  ${label} (continued)`);
+        y -= 22;
+      }
+      for (const c of cols) {
+        const x = c.right ? c.x + c.w - pdfW(pdfCrop(c.title, 7.6, c.w), 7.6) : c.x;
+        txt(7.6, true, x, y, pdfCrop(c.title, 7.6, c.w));
+      }
+      line(M, y - 4, PAGE_W - M, y - 4, 0.55);
+      y -= 14;
+    }
+    header(true);
+    for (const r of body) {
+      if (y < M + 26) { pages.push(ops.join('\n')); ops = []; header(false); }
+      for (const c of cols) {
+        const v = r[c.key] == null ? '' : String(r[c.key]);
+        const cropped = pdfCrop(v, 7.4, c.w);
+        const x = c.right ? c.x + c.w - pdfW(cropped, 7.4) : c.x;
+        txt(7.4, false, x, y, cropped);
+      }
+      y -= 11.5;
+      line(M, y + 4.5, PAGE_W - M, y + 4.5, 0.9);
+    }
+    if (!body.length) txt(9, false, M, y, 'No row for this filter.');
+    pages.push(ops.join('\n'));
+    for (let i = 0; i < pages.length; i++) pages[i] += `\nBT /F1 8 Tf 1 0 0 1 ${(PAGE_W / 2 - 22).toFixed(2)} ${(M - 14).toFixed(2)} Tm (page ${i + 1} / ${pages.length}) Tj ET`;
+    const objs = [null, null, null, null];
+    const add = (v) => { objs.push(v); return objs.length; };
+    const pageIds = [];
+    for (const content of pages) {
+      const stream = `<< /Length ${content.length} >>\nstream\n${content}\nendstream`;
+      const cid = add(stream);
+      pageIds.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${cid} 0 R >>`));
+    }
+    objs[0] = '<< /Type /Catalog /Pages 2 0 R >>';
+    objs[1] = `<< /Type /Pages /Kids [${pageIds.map((id) => id + ' 0 R').join(' ')}] /Count ${pageIds.length} >>`;
+    objs[2] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+    objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+    const parts = ['%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'];
+    let len = parts[0].length;
+    const offsets = [0];
+    objs.forEach((o, i) => { offsets.push(len); const str = `${i + 1} 0 obj\n${o}\nendobj\n`; parts.push(str); len += str.length; });
+    const xrefPos = len;
+    let xref = `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n`;
+    for (let i = 1; i <= objs.length; i++) xref += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+    parts.push(xref);
+    parts.push(`trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`);
+    const pdf = parts.join('');
+    const bytes = new Uint8Array(pdf.length);
+    for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 255;
+    return bytes;
+  }
+
+  // log controls
+  if ($('#logPeriods')) {
+    $('#logPeriods').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-period]');
+      if (!b) return;
+      logState.period = b.dataset.period;
+      logState.from = ''; logState.to = '';
+      if ($('#logFrom')) $('#logFrom').value = '';
+      if ($('#logTo')) $('#logTo').value = '';
+      logState.shown = 40;
+      renderLog();
+    });
+    if ($('#logFrom')) $('#logFrom').addEventListener('change', (e) => { logState.from = e.target.value; logState.shown = 40; renderLog(); });
+    if ($('#logTo')) $('#logTo').addEventListener('change', (e) => { logState.to = e.target.value; logState.shown = 40; renderLog(); });
+    if ($('#logClearRange')) $('#logClearRange').addEventListener('click', () => {
+      logState.from = ''; logState.to = '';
+      if ($('#logFrom')) $('#logFrom').value = '';
+      if ($('#logTo')) $('#logTo').value = '';
+      logState.shown = 40;
+      renderLog();
+    });
+    if ($('#logKind')) $('#logKind').addEventListener('change', (e) => { logState.kind = e.target.value; logState.shown = 40; renderLog(); });
+    if ($('#logProject')) $('#logProject').addEventListener('change', (e) => { logState.project = e.target.value; logState.shown = 40; renderLog(); });
+    if ($('#logMore')) $('#logMore').addEventListener('click', () => { logState.shown += 60; renderLog(); });
+    if ($('#logCsv')) $('#logCsv').addEventListener('click', () => saveBlob(new Blob([buildLogCsv()], { type: 'text/csv;charset=utf-8' }), logFileBase() + '.csv'));
+    if ($('#logXlsx')) $('#logXlsx').addEventListener('click', () => saveBlob(new Blob([buildLogXlsx()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), logFileBase() + '.xlsx'));
+    if ($('#logPdf')) $('#logPdf').addEventListener('click', () => saveBlob(new Blob([buildLogPdf()], { type: 'application/pdf' }), logFileBase() + '.pdf'));
+  }
+  // exposed for the checks (and so the log can be inspected from the console)
+  window.__cadLog = { logRows, logFiltered, logMetrics, buildLogCsv, buildLogXlsx, buildLogPdf, logState };
 
   function bootFailed(err) {
     // A stale HTML paired with a newer script, or a browser that refuses a file: say so
