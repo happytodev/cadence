@@ -793,10 +793,31 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .mascot-wrap { position: relative; }
 .mascot-btn { background: none; border: 0; padding: 0; cursor: pointer; line-height: 0; border-radius: 16px; }
 .mascot-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.cuby-bubble { position: absolute; right: 96px; top: 2px; max-width: 220px; padding: 8px 11px; border-radius: 12px;
-  background: var(--card, #fff); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.12);
-  font-size: 12px; line-height: 1.35; color: var(--ink); cursor: pointer; z-index: 5; }
+.cuby-bubble {
+  /* speech bubble to the LEFT of Cuby: a fixed comfortable width so the sentence wraps
+     on two lines instead of one word per line (the mascot-wrap is only 72 px wide, so
+     a shrink-to-fit box anchored inside it collapsed to its min-content width) */
+  position: absolute; right: calc(100% + 14px); top: 4px; left: auto; bottom: auto;
+  width: 224px; max-width: min(224px, calc(100vw - 104px));
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px;
+  padding: 10px 12px; border-radius: 14px 14px 5px 14px;
+  background: var(--card, #fff); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.14);
+  font-size: 12.5px; line-height: 1.4; color: var(--ink); cursor: default; z-index: 6;
+}
 .cuby-bubble[hidden] { display: none; }
+.cuby-bubble::after {
+  content: ""; position: absolute; right: -6px; bottom: 10px; width: 11px; height: 14px;
+  background: var(--card, #fff);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.cuby-bubble-text { display: block; }
+.cuby-bubble-ok {
+  align-self: flex-end; font: inherit; font-family: var(--mono); font-size: 10.5px; letter-spacing: .03em;
+  padding: 4px 11px; border-radius: 999px; border: 1px solid var(--accent);
+  background: var(--accent); color: var(--accent-ink, #fff); cursor: pointer;
+}
+.cuby-bubble-ok:hover { filter: brightness(1.08); }
+.cuby-bubble-ok:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* a comic speech bubble hanging over the mascot, tail pointing at Cuby */
 .cuby-card[hidden] { display: none; }
 .cuby-card {

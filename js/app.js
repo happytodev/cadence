@@ -3910,7 +3910,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v86';
+  const APP_VERSION = 'v1.0.0';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -4767,16 +4767,33 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   let waterLast = 0;
   let bubbleTimer = null;
 
-  function showCubyBubble(text, ms = 20000) {
+  let bubbleAck = null;
+
+  function hideCubyBubble(acknowledged) {
+    const el = $('#cubyBubble');
+    if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null; }
+    if (el) el.hidden = true;
+    const cb = bubbleAck;
+    bubbleAck = null;
+    if (acknowledged && cb) cb();
+  }
+
+  // Cuby's speech bubble: the message plus an explicit acknowledgement button, so a
+  // reminder (water, …) is closed on purpose and not just because 20 s went by
+  function showCubyBubble(text, ms = 20000, onAck = null) {
     const el = $('#cubyBubble');
     if (!el) return;
-    el.textContent = text;
+    const ACK = { en: 'Got it', fr: "C'est noté", pl: 'Rozumiem' };
+    el.innerHTML = `<span class="cuby-bubble-text">${escapeHtml(text)}</span>`
+      + `<button class="cuby-bubble-ok" type="button">${ACK[cubyLang()] || ACK.en}</button>`;
+    bubbleAck = onAck;
     el.hidden = false;
+    el.querySelector('.cuby-bubble-ok').addEventListener('click', (e) => { e.stopPropagation(); hideCubyBubble(true); });
     if (window.Notification && Notification.permission === 'granted' && document.hidden) {
       try { new Notification('Cuby', { body: text, silent: true }); } catch {}
     }
     if (bubbleTimer) clearTimeout(bubbleTimer);
-    bubbleTimer = window.setTimeout(() => { el.hidden = true; }, ms);
+    bubbleTimer = window.setTimeout(() => { el.hidden = true; bubbleAck = null; }, ms);
   }
 
   function waterDue() {
@@ -4786,7 +4803,8 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     if (Date.now() - waterLast < every) return;
     waterLast = Date.now();
     const msg = { en: '💧 A glass of water? Cuby says it is time.', fr: "💧 Un verre d'eau ? Cuby te le rappelle.", pl: '💧 Szklanka wody? Cuby przypomina.' };
-    showCubyBubble(msg[cubyLang()] || msg.en);
+    // acknowledging restarts the countdown: the next nudge is a full interval from now
+    showCubyBubble(msg[cubyLang()] || msg.en, 20000, () => { waterLast = Date.now(); });
   }
 
   function cubySetChips(list) {
@@ -4864,7 +4882,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const v = inp ? inp.value.trim() : '';
     if (v) cubySubmit(v);
   });
-  if ($('#cubyBubble')) $('#cubyBubble').addEventListener('click', (e) => { e.currentTarget.hidden = true; });
+  if ($('#cubyBubble')) $('#cubyBubble').addEventListener('click', (e) => { if (!e.target.closest('.cuby-bubble-ok')) hideCubyBubble(false); });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     const pnl = $('#cubyPanel');

@@ -1,6 +1,6 @@
 [package]
 name = "cadence"
-version = "0.1.0"
+version = "1.0.0"
 description = "Cadence — focus timer, local-first"
 authors = ["Fred HappyToDev"]
 edition = "2021"
