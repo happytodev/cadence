@@ -3988,7 +3988,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v1.1.1';
+  const APP_VERSION = 'v1.2.0';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
@@ -5422,6 +5422,37 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
   // exposed for the checks (and so the log can be inspected from the console)
   window.__cadLog = { logRows, logFiltered, logMetrics, buildLogCsv, buildLogXlsx, buildLogPdf, logState };
+
+  /* ---------- page views: Timer | Log (hash #log), the Log card is a page of its own ---------- */
+  function viewFromHash() { return location.hash === '#log' ? 'log' : 'timer'; }
+  function setView(v, push) {
+    const log = v === 'log';
+    const tv = $('#timerView'); const lv = $('#logView');
+    if (tv) tv.hidden = log;
+    if (lv) lv.hidden = !log;
+    document.body.dataset.view = log ? 'log' : 'timer';
+    document.querySelectorAll('#viewNav [data-view]').forEach((b) => {
+      const on = b.dataset.view === v;
+      b.classList.toggle('is-on', on);
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    if (log) {
+      const pnl = $('#cubyPanel');
+      if (pnl && !pnl.hidden) cubyShow(false);
+      renderLog();
+    }
+    if (push && (log ? location.hash !== '#log' : location.hash)) {
+      history.pushState(null, '', log ? '#log' : location.pathname + location.search);
+    }
+    window.scrollTo(0, 0);
+  }
+  if ($('#viewNav')) $('#viewNav').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-view]');
+    if (b) setView(b.dataset.view, true);
+  });
+  window.addEventListener('hashchange', () => setView(viewFromHash(), false));
+  window.addEventListener('popstate', () => setView(viewFromHash(), false));
+  setView(viewFromHash(), false);
 
   function bootFailed(err) {
     // A stale HTML paired with a newer script, or a browser that refuses a file: say so
