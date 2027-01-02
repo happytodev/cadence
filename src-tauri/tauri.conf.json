@@ -37,6 +37,18 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDVGM0ZCMzEyRUM1RkZCOUQKUldTZCsxL3NFck0vWHh1aml4VzhNNHNtd3hZbmpuMGovV0lXYW1YQ1I3WXdlVDAxdlh5WWJKbWEK",
+      "endpoints": [
+        "https://github.com/happytodev/cadence/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

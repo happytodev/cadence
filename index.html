@@ -216,6 +216,7 @@
           <div class="trophies-title">
             <h2>Settings <span class="chev" aria-hidden="true">›</span></h2>
             <span class="eyebrow" id="settingsLine"></span>
+            <span class="upd-badge" id="updBadge" hidden>Update available</span>
           </div>
         </summary>
         <div class="settings-grid">
@@ -300,6 +301,17 @@
               </form>
             </div>
           </div>
+        </div>
+
+        <div class="proj-block updates-block" id="updatesBlock" hidden>
+          <div class="set-row"><span class="eyebrow">Updates</span><span class="upd-ver" id="updCurrent"></span></div>
+          <p class="data-note">The desktop app can update itself from GitHub Releases — nothing to download by hand.</p>
+          <div class="data-row upd-row">
+            <button class="btn small" id="updCheck" type="button">Check for updates</button>
+            <button class="btn small primary" id="updInstall" type="button" hidden>Install &amp; restart</button>
+          </div>
+          <p class="data-note" id="updStatus"></p>
+          <pre class="upd-notes" id="updNotes" hidden></pre>
         </div>
       </details>
     </section>

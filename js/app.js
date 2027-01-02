@@ -5482,6 +5482,68 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
   window.addEventListener('popstate', () => setView(viewFromHash(), false));
   setView(viewFromHash(), false);
 
+  /* ---------- in-app updates: desktop shell only (tauri-plugin-updater + process) ---------- */
+  (function initUpdater() {
+    const T = window.__TAURI__;
+    const block = $('#updatesBlock');
+    if (!block || !T || !T.updater || !T.process) return;   // PWA / browser: no update UI
+    block.hidden = false;
+    const stEl = $('#updStatus'), notesEl = $('#updNotes'), curEl = $('#updCurrent'), badge = $('#updBadge');
+    const btnCheck = $('#updCheck'), btnInstall = $('#updInstall');
+    if (!stEl || !notesEl || !btnCheck || !btnInstall) return;
+    let pending = null;
+    const say = (t) => { stEl.textContent = translate(t, lang); };
+    if (curEl && T.app && T.app.getVersion) {
+      T.app.getVersion().then((v) => { if (curEl) curEl.textContent = 'v' + v; }).catch(() => {});
+    }
+    async function checkUpdates(announce) {
+      if (announce) say('Checking for updates…');
+      try {
+        const upd = await T.updater.check();
+        if (!upd) {
+          pending = null; btnInstall.hidden = true; notesEl.hidden = true;
+          if (badge) badge.hidden = true;
+          say(announce ? 'You are on the latest version.' : '');
+          return;
+        }
+        pending = upd;
+        btnInstall.hidden = false;
+        notesEl.textContent = upd.body || '';
+        notesEl.hidden = !upd.body;
+        if (badge) { badge.hidden = false; badge.textContent = translate('Update available', lang); }
+        say('Version ' + upd.version + ' is available.');
+      } catch (e) {
+        if (announce) say('Update check failed — try again later.');
+      }
+    }
+    async function installUpdate() {
+      if (!pending) return;
+      btnInstall.hidden = true;
+      btnCheck.disabled = true;
+      say('Downloading the update…');
+      try {
+        let total = 0, got = 0;
+        await pending.downloadAndInstall((ev) => {
+          if (ev.event === 'Started') { total = ev.data.contentLength || 0; }
+          else if (ev.event === 'Progress') {
+            got += ev.data.chunkLength || 0;
+            say(total ? 'Downloading the update… ' + Math.round(got / total * 100) + ' %' : 'Downloading the update…');
+          } else if (ev.event === 'Finished') { say('Installing the update…'); }
+        });
+        say('Restarting…');
+        await T.process.relaunch();
+      } catch (e) {
+        btnCheck.disabled = false;
+        btnInstall.hidden = false;
+        say('Update failed — ' + (e && e.message ? e.message : 'unknown error'));
+      }
+    }
+    btnCheck.addEventListener('click', () => checkUpdates(true));
+    btnInstall.addEventListener('click', () => installUpdate());
+    // silent check at startup: when an update exists, the Settings header shows the badge
+    setTimeout(() => checkUpdates(false), 2500);
+  })();
+
   function bootFailed(err) {
     // A stale HTML paired with a newer script, or a browser that refuses a file: say so
     // instead of leaving a dead page that looks like a design without content.

@@ -1028,3 +1028,15 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
    from JS (Firefox composes dead keys in password fields). */
 .sync-pass { -webkit-text-security: disc; text-security: disc; }
 .sync-pass.is-revealed { -webkit-text-security: none; text-security: none; }
+
+/* ---------- in-app updates (desktop shell) ---------- */
+.updates-block { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.upd-ver { font-family: var(--mono); font-size: 11px; color: var(--muted); margin-left: auto; }
+.upd-row { margin-top: 6px; }
+.upd-badge { font-family: var(--mono); font-size: 9.5px; letter-spacing: .05em; text-transform: uppercase; color: #fff;
+  background: var(--accent); padding: 2px 8px; border-radius: 999px; white-space: nowrap; margin-left: 8px; }
+.upd-badge[hidden] { display: none; }
+.upd-notes { white-space: pre-wrap; font-family: var(--mono); font-size: 11.5px; line-height: 1.5; color: var(--ink);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 8px 0 0;
+  max-height: 180px; overflow: auto; }
+.upd-notes[hidden] { display: none; }
