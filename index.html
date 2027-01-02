@@ -248,7 +248,14 @@
               <div class="data-row" id="syncRow" hidden>
                 <span class="eyebrow" id="syncState"></span>
                 <button class="btn small" id="syncNow" type="button">Sync now</button>
+                <button class="btn small" id="syncChange" type="button">Change phrase</button>
                 <button class="btn small" id="syncOff" type="button">Disconnect</button>
+              </div>
+              <div class="sync-form sync-change-form" id="syncChangeForm" hidden>
+                <input id="syncCurPass" type="text" class="sync-pass" placeholder="Current secret phrase" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+                <input id="syncNewPass" type="text" class="sync-pass" placeholder="New secret phrase (8+ characters)" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
+                <button class="btn small primary" id="syncChangeSave" type="button">Save new phrase</button>
+                <button class="btn small" id="syncChangeCancel" type="button">Cancel</button>
               </div>
               <p class="data-note" id="syncStatus"></p>
             </div>

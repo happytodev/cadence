@@ -1621,7 +1621,9 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
           <span class="task-meta">
             <span class="task-est">
               <button class="est-btn" type="button" data-act="dec" aria-label="Fewer focus blocks">−</button>
-              <button class="task-est-n" type="button" data-act="hist" title="Planned: ${num(t.estimate)} × ${num(S.settings.focus)} min · ${num(t.spent)} done${num(t.over) ? ' · +' + num(t.over) + ' over plan' : ''} — click for the history">${num(t.estimate) === 0 ? 'plan done' : num(t.estimate) + ' × ' + num(S.settings.focus) + ' min'}</button>
+              ${num(t.estimate) === 0
+                ? `<button class="task-est-n" type="button" data-act="hist" title="Planned: 0 × ${num(S.settings.focus)} min · ${num(t.spent)} done${num(t.over) ? ' · +' + num(t.over) + ' over plan' : ''} — click for the history">plan done</button>`
+                : `<span class="task-est-n" title="Planned: ${num(t.estimate)} × ${num(S.settings.focus)} min · ${num(t.spent)} done${num(t.over) ? ' · +' + num(t.over) + ' over plan' : ''} — type a number, click the rest for the history"><input class="task-est-val" type="text" inputmode="numeric" maxlength="2" value="${num(t.estimate)}" aria-label="Planned focus blocks — type a number then Enter" title="Type a number, then Enter"> × ${num(S.settings.focus)} min</span>`}
               ${Math.max(0, num(t.spent) - num(t.over)) > 0 ? `<span class="task-spent" title="Focus blocks finished on this task inside its plan">${Math.max(0, num(t.spent) - num(t.over))} done</span>` : ''}
               ${t.over ? `<span class="task-over" title="Focus blocks spent on this task beyond its plan">+${num(t.over)} over plan</span>` : ''}
               <button class="est-btn" type="button" data-act="inc" aria-label="More focus blocks">+</button>
@@ -3136,12 +3138,34 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
         if (task.estimate !== before) logEst(task, -1);
       }
     } else if (e.target.closest('.task-est-n')) {
+      if (e.target.closest('.task-est-val')) return;   // typing the plan number
       openHist(task);
       return;
     } else return;
 
     task.updatedAt = Date.now();
     save(); panelsDirty = true; render();
+  }
+
+  /* the plan number can be typed directly ("20" then Enter); the stepper stays for +1/-1 */
+  function onTaskEstInput(e) {
+    const inp = e.target.closest('.task-est-val');
+    if (!inp) return;
+    const li = inp.closest('.task');
+    const task = li ? S.tasks.find((t) => t.id === Number(li.dataset.id)) : null;
+    if (!task) return;
+    let target = parseInt(String(inp.value).replace(/[^\d]/g, ''), 10);
+    if (!Number.isFinite(target)) target = task.estimate || 1;
+    target = Math.min(MAX_ESTIMATE, Math.max(1, target));
+    const before = task.estimate || 0;
+    if (target !== before) {
+      task.estimate = target;
+      logEst(task, target - before, 'typed');
+      task.updatedAt = Date.now();
+      save();
+      panelsDirty = true;
+    }
+    render();
   }
 
   function onTaskProjectChange(e) {
@@ -3162,6 +3186,18 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
     list.addEventListener('click', onTaskClick);
     list.addEventListener('dblclick', onTaskDblClick);
     list.addEventListener('keydown', (e) => {
+      const estVal = e.target.closest('.task-est-val');
+      if (estVal) {
+        if (e.key === 'Enter') { e.preventDefault(); estVal.blur(); }
+        else if (e.key === 'Escape') {
+          e.preventDefault();
+          const li = estVal.closest('.task');
+          const tk = li ? S.tasks.find((x) => x.id === Number(li.dataset.id)) : null;
+          estVal.value = String((tk && tk.estimate) || 1);
+          estVal.blur();
+        }
+        return;
+      }
       if (!e.target.closest('.task-rename')) return;
       if (e.key === 'Enter') { e.preventDefault(); commitRename(true); }
       else if (e.key === 'Escape') { e.preventDefault(); commitRename(false); }
@@ -3171,6 +3207,7 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
       commitRename(true);
     });
     list.addEventListener('change', onTaskProjectChange);
+    list.addEventListener('change', onTaskEstInput);
   });
 
   /* projects */
@@ -3614,6 +3651,38 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
     return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 300000, hash: 'SHA-256' }, material,
       { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
+  /* the phrase is typed on different systems: macOS can hand out NFD (a + combining
+     circumflex), Linux/Windows NFC (precomposed), and a stray trailing space happens.
+     Derive one key per form and keep the first that opens the vault. */
+  function syncPassVariants(pass) {
+    const raw = String(pass == null ? '' : pass);
+    const out = [];
+    const add = (x) => { if (x && !out.includes(x)) out.push(x); };
+    add(raw);
+    add(raw.trim());
+    try {
+      add(raw.normalize('NFC'));
+      add(raw.trim().normalize('NFC'));
+      add(raw.normalize('NFD'));
+      add(raw.trim().normalize('NFD'));
+    } catch {}
+    return out;
+  }
+  async function syncKeysFromPhrase(pass, code) {
+    const keys = [];
+    for (const p of syncPassVariants(pass)) keys.push(await syncDerive(p, code));
+    return keys;
+  }
+  async function syncOpenWith(keys, blob) {
+    for (const k of keys) {
+      try {
+        const snap = await syncDecrypt(k, blob);
+        return { key: k, snap };
+      } catch {}
+    }
+    return null;
+  }
+
   async function syncImportKey(rawB64) {
     return crypto.subtle.importKey('raw', b64dec(rawB64), { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
@@ -3856,6 +3925,7 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
     const form = $('#syncForm');
     if (row) row.hidden = !cfg;
     if (form) form.hidden = !!cfg;
+    if (!cfg && $('#syncChangeForm')) $('#syncChangeForm').hidden = true;
     if (window.__cadSyncTyped) window.__cadSyncTyped();
     const st = $('#syncState');
     if (cfg) {
@@ -3934,7 +4004,8 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
     if (norm.length !== 12) { setSyncStatus('A sync code has 12 characters.'); return; }
     if (!pass || pass.length < 8) { setSyncStatus('Use a secret phrase of at least 8 characters.'); return; }
     setSyncStatus('Deriving the key…');
-    const derivedKey = await syncDerive(pass, norm);
+    const keys = creating ? [await syncDerive(pass, norm)] : await syncKeysFromPhrase(pass, norm);
+    let derivedKey = keys[0];
 
     // joining: the vault must already exist and the phrase must open it. A mistyped code
     // used to create a second, empty vault and report a happy “Synced · 0 sessions”.
@@ -3945,12 +4016,12 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
         setSyncStatus('No vault with that code — check the 12 characters (dashes and letters) or press “Create code” on the device that has your data.');
         return;
       }
-      try {
-        await syncDecrypt(derivedKey, got.json.blob);
-      } catch {
+      const opened = await syncOpenWith(keys, got.json.blob);
+      if (!opened) {
         setSyncStatus('Wrong secret phrase for this code.');
         return;
       }
+      derivedKey = opened.key;
     }
 
     await syncKeyPut(derivedKey);
@@ -4008,6 +4079,63 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
       window.__cadPassMode = applyPassMode;   // called again when the language changes
     }
     $('#syncNow').addEventListener('click', () => syncNow(true));
+    /* change the secret phrase: open the vault with the current phrase, re-encrypt it with
+       the new key for the same code, upload it, then forget the old key. Other devices
+       need the new phrase from then on. */
+    const changeForm = $('#syncChangeForm');
+    const showChangeForm = (open) => {
+      if (!changeForm) return;
+      changeForm.hidden = !open;
+      if (open) {
+        for (const id of ['#syncCurPass', '#syncNewPass']) if ($(id)) $(id).value = '';
+        if ($('#syncCurPass')) $('#syncCurPass').focus();
+      }
+    };
+    async function changeSecretPhrase() {
+      const cfg = syncCfg();
+      if (!cfg || syncing) return;
+      const cur = ($('#syncCurPass') || {}).value || '';
+      const next = ($('#syncNewPass') || {}).value || '';
+      if (!cur) { setSyncStatus('Type the current secret phrase first.'); return; }
+      if (next.length < 8) { setSyncStatus('Use a secret phrase of at least 8 characters.'); return; }
+      if (cur === next) { setSyncStatus('The new secret phrase is the same as the current one.'); return; }
+      syncing = true;
+      try {
+        setSyncStatus('Deriving the key…');
+        const got = await syncCall({ code: cfg.code, op: 'get' });
+        if (got.status !== 200 || !got.json) throw new Error('pull ' + got.status);
+        if (!got.json.exists || !got.json.blob) throw new Error('no vault');
+        const oldKeys = await syncKeysFromPhrase(cur, cfg.code);
+        const opened = await syncOpenWith(oldKeys, got.json.blob);
+        if (!opened) { setSyncStatus('Wrong current secret phrase.'); return; }
+        const merged = mergeSnapshot(syncSnapshot(), opened.snap);
+        const newKey = await syncDerive(next, cfg.code);
+        let blob = await syncEncrypt(newKey, merged);
+        let put = await syncCall({ code: cfg.code, op: 'put', blob, baseVersion: got.json.version || 0 });
+        if (put.status === 409 && put.json && put.json.blob) {
+          // another device pushed with the old phrase meanwhile: merge its state, push again
+          const other = await syncOpenWith(oldKeys, put.json.blob);
+          if (!other) throw new Error('conflict');
+          blob = await syncEncrypt(newKey, mergeSnapshot(merged, other.snap));
+          put = await syncCall({ code: cfg.code, op: 'put', blob, baseVersion: put.json.version });
+        }
+        if (put.status !== 200 || !put.json) throw new Error('push ' + put.status);
+        await syncKeyPut(newKey);
+        applySnapshot(merged);
+        setSyncCfg({ ...cfg, version: put.json.version, lastSync: Date.now() });
+        showChangeForm(false);
+        refreshSyncUi();
+        setSyncStatus('Secret phrase changed — enter the new phrase on your other devices.');
+      } catch (e) {
+        setSyncStatus('Change failed — ' + (e && e.message ? e.message : 'try again'));
+      } finally {
+        syncing = false;
+      }
+    }
+    if ($('#syncChange')) $('#syncChange').addEventListener('click', () => showChangeForm(true));
+    if ($('#syncChangeCancel')) $('#syncChangeCancel').addEventListener('click', () => showChangeForm(false));
+    if ($('#syncChangeSave')) $('#syncChangeSave').addEventListener('click', changeSecretPhrase);
+
     $('#syncOff').addEventListener('click', () => {
       setSyncCfg(null);
       syncKeyDel();
@@ -4020,7 +4148,7 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v1.3.1';
+  const APP_VERSION = 'v1.4.0';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------

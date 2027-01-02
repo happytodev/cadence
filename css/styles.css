@@ -1044,3 +1044,11 @@ button.bar-col:focus-visible { outline: 2px solid var(--accent); outline-offset:
 /* hidden attribute must win over .btn's inline-flex / the updates block's layout */
 .btn[hidden] { display: none; }
 .updates-block[hidden] { display: none; }
+
+/* direct plan entry: the number next to "× 25 min" is an input (Enter or blur commits) */
+.task-est-val { width: 2.6ch; font: inherit; color: var(--ink); background: transparent; text-align: center;
+  border: 0; border-bottom: 1px dotted color-mix(in srgb, var(--muted) 55%, transparent); padding: 0 1px; }
+.task-est-val:hover, .task-est-val:focus { outline: none; border-bottom-color: var(--accent); }
+
+.sync-change-form[hidden] { display: none; }
+.sync-change-form { margin-top: 6px; flex-wrap: wrap; }

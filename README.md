@@ -157,7 +157,7 @@ Out of scope: accounts, ads, telemetry, cloud lock-in.
 - **No build step on purpose**: vanilla ES modules, no framework, no runtime dependency. Serving the folder is the whole deploy, and Tauri wraps these same files.
 - **Timer correctness**: the countdown is computed from timestamps, never from tick counts, so a hidden tab or a throttled timer cannot drift. The running state is saved too: a reload (or a closed window) resumes the countdown, a paused timer stays paused, and a session that reached zero while the app was closed is recorded and the app lands on the break.
 - **Dev hook**: `?speed=60` multiplies the clock (`?speed=600`) so a 25-minute session can be tested in seconds. Off by default, and such a tab shows a yellow banner and never syncs.
-- **After changing a file**, bump `CACHE` in `sw.js` (`cadence-v1.3.1` → `cadence-v1.3.2`) and `APP_VERSION` in `js/app.js`: static assets are served cache-first, so the browser keeps the old copy until the worker rotates.
+- **After changing a file**, bump `CACHE` in `sw.js` (`cadence-v1.4.0` → `cadence-v1.4.1`) and `APP_VERSION` in `js/app.js`: static assets are served cache-first, so the browser keeps the old copy until the worker rotates.
 - **Copy/titling** lives in one grid: *focus timer for deep work* (category), *cadence — one task at a time* (name), *Free, local-first. Turn your focus time into cubes — spend them on pixel-art trophies.* (tagline), plus the description paragraph. Keep the Telegram bot profile, the `<title>`, the manifest, the Tauri bundle and this file saying the same words.
 
 ## Contributing
