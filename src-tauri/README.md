@@ -28,7 +28,26 @@ WebView2 runtime (present on Windows 11, installable on 10).
 (Apple silicon + Intel), Windows x64 and Linux x64 — and uploads them as workflow artifacts. Tag a commit
 `desktop-v0.1.0` to build from a tag. Nothing is published to a release yet.
 
-## Signing (not done yet)
+## In-app updates
+
+The shell embeds `tauri-plugin-updater` (plus `tauri-plugin-process` for the relaunch).
+On startup the app reads `https://github.com/happytodev/cadence/releases/latest/download/latest.json`,
+compares its `version` with the running one and, in **Settings → Updates**, offers the
+release notes and an **Install & restart** button (no installer to download by hand).
+
+- The manifest `latest.json` (darwin-aarch64, darwin-x86_64, windows-x86_64, linux-x86_64)
+  is generated at release time by `scripts/release-updater-json.py` from the signed
+  artifacts; the release job writes it into the GitHub release of the tag.
+- **Linux**: only the AppImage updates itself; the .deb must be reinstalled by hand.
+- **Signing of the updates** (different from OS code signing): a minisign key pair.
+  The public key is in `tauri.conf.json` (`plugins.updater.pubkey`); the private key
+  is the GitHub secret `TAURI_SIGNING_PRIVATE_KEY` (backup kept outside the repo at
+  `~/.config/cadence/updater.key`, no password). Losing it means shipping every
+  update signed with a new key = users must install one release manually.
+- `bundle.createUpdaterArtifacts: true` makes the build emit `.sig` files and the
+  macOS `Cadence.app.tar.gz` the updater downloads.
+
+## Signing (OS code signing — not done yet)
 
 - **macOS**: without an Apple Developer ID the app is unsigned and Gatekeeper shows
   “unidentified developer”. Signing + notarisation need a Developer ID Application

@@ -4016,7 +4016,7 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v1.2.1';
+  const APP_VERSION = 'v1.3.0';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------

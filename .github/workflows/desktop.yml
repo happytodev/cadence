@@ -113,18 +113,23 @@ jobs:
           find dist -name '*.app.tar.gz' -type f -exec cp -t out {} +
           ls -la out
 
-      - name: Release notes (commits since the previous tag)
+      - name: Release notes (annotated tag message, else commits since the previous tag)
         run: |
           tag="${GITHUB_REF_NAME}"
-          prev=$(git tag --sort=-v:refname | grep -v "^${tag}$" | head -1)
-          if [ -z "$prev" ]; then
-            prev=$(git rev-list --max-parents=0 HEAD | tail -1)
+          msg=$(git for-each-ref "refs/tags/${tag}" --format='%(contents)')
+          if [ -n "$(printf '%s' "$msg" | tr -d '[:space:]')" ]; then
+            printf '%s\n' "$msg" > notes.md
+          else
+            prev=$(git tag --sort=-v:refname | grep -v "^${tag}$" | head -1)
+            if [ -z "$prev" ]; then
+              prev=$(git rev-list --max-parents=0 HEAD | tail -1)
+            fi
+            {
+              echo "## What's new in ${tag}"
+              echo
+              git log --no-merges --pretty='- %s' "${prev}..HEAD"
+            } > notes.md
           fi
-          {
-            echo "## What's new in ${tag}"
-            echo
-            git log --no-merges --pretty='- %s' "${prev}..HEAD"
-          } > notes.md
           cat notes.md
 
       - name: Build latest.json for the in-app updater
