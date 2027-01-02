@@ -1,5 +1,5 @@
 import { THEMES, TROPHIES } from './trophies.js';
-import { LANGS, translateDom, detectLang } from './i18n.js';
+import { LANGS, translateDom, translate, detectLang } from './i18n.js';
 
 
 (() => {
@@ -3859,7 +3859,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   let syncing = false;
   function setSyncStatus(text) {
     const el = $('#syncStatus');
-    if (el) el.textContent = text;
+    if (el) el.textContent = translate(text, lang);
   }
   function refreshSyncUi() {
     const cfg = syncCfg();
@@ -3870,7 +3870,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
     const st = $('#syncState');
     if (cfg) {
       if ($('#syncCode')) $('#syncCode').value = cfg.code.replace(/(.{4})(?=.)/g, '$1-');
-      if (st) st.textContent = 'Connected · ' + cfg.code.replace(/(.{4})(?=.)/g, '$1-') + ' · last sync ' + (cfg.lastSync ? new Date(cfg.lastSync).toLocaleTimeString() : 'never');
+      if (st) st.textContent = translate('Connected', lang) + ' · ' + cfg.code.replace(/(.{4})(?=.)/g, '$1-') + ' · ' + translate('last sync', lang) + ' ' + (cfg.lastSync ? new Date(cfg.lastSync).toLocaleTimeString() : translate('never', lang));
     }
   }
 
@@ -3978,6 +3978,34 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
       connectSync(code, ($('#syncPass') || {}).value || '', true);
     });
     $('#syncJoin').addEventListener('click', () => connectSync(($('#syncCode') || {}).value, ($('#syncPass') || {}).value, false));
+
+    /* secret phrase field: masked by CSS (text input) so macOS dead keys compose, with a Show/Hide toggle */
+    const passIn = $('#syncPass');
+    const passToggle = $('#syncPassToggle');
+    if (passIn && passToggle) {
+      const maskByCss = (() => { try { return CSS.supports('-webkit-text-security', 'disc') || CSS.supports('text-security', 'disc'); } catch { return false; } })();
+      let revealed = false;
+      const applyPassMode = (focusThat) => {
+        if (maskByCss) {
+          passIn.type = 'text';
+          passIn.classList.toggle('is-revealed', revealed);
+        } else {
+          passIn.type = revealed ? 'text' : 'password';
+        }
+        passToggle.setAttribute('aria-pressed', String(revealed));
+        passToggle.textContent = translate(revealed ? 'Hide' : 'Show', lang);
+        const lab = translate(revealed ? 'Hide secret phrase' : 'Show secret phrase', lang);
+        passToggle.setAttribute('aria-label', lab);
+        passToggle.title = lab;
+        if (focusThat) {
+          passIn.focus({ preventScroll: true });
+          try { passIn.setSelectionRange(passIn.value.length, passIn.value.length); } catch {}
+        }
+      };
+      passToggle.addEventListener('click', () => { revealed = !revealed; applyPassMode(true); });
+      applyPassMode(false);
+      window.__cadPassMode = applyPassMode;   // called again when the language changes
+    }
     $('#syncNow').addEventListener('click', () => syncNow(true));
     $('#syncOff').addEventListener('click', () => {
       setSyncCfg(null);
@@ -3988,7 +4016,7 @@ import { LANGS, translateDom, detectLang } from './i18n.js';
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v1.2.0';
+  const APP_VERSION = 'v1.2.1';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
