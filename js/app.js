@@ -1649,19 +1649,6 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
       if (doneList) doneList.innerHTML = doneTasks.map(rowHtml).join('');
     }
 
-    const open = S.tasks.filter((t) => !t.done);
-    const est = open.reduce((a, t) => a + t.estimate, 0);
-    if (!est) {
-      $('#finishAt').textContent = 'finish ~ —';
-    } else {
-      const f = S.settings.focus, s = S.settings.short;
-      const mins = est * f + Math.max(0, est - 1) * s;
-      const d = new Date(Date.now() + mins * 60000);
-      const hh = String(d.getHours()).padStart(2, '0');
-      const mm = String(d.getMinutes()).padStart(2, '0');
-      $('#finishAt').textContent = `${est} × ${f} min · finish ~ ${hh}:${mm}`;
-    }
-
     $('#statMinutes').textContent = todayMinutes();
     $('#statSessions').textContent = todaySessions().filter((s) => !s.partial).length;
     $('#statStreak').textContent = streak();
@@ -3054,6 +3041,8 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
 
   /* every change to a task's plan is kept with its date: the row always shows how many
      focus blocks are assigned to it, and the figure opens the history of how it got there */
+  const MAX_ESTIMATE = 99;   // planned focus blocks a task can hold
+
   function logEst(t, d, how) {
     t.hist = Array.isArray(t.hist) ? t.hist : [];
     t.hist.push({ ts: Date.now(), d: d, to: t.estimate || 0, ...(how ? { how: how } : {}) });
@@ -3138,7 +3127,7 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
           logEst(task, 0, 'over');
         } else {
           const before = task.estimate || 0;
-          task.estimate = Math.min(12, before + 1);
+          task.estimate = Math.min(MAX_ESTIMATE, before + 1);
           if (task.estimate !== before) logEst(task, 1);
         }
       } else {
@@ -3867,6 +3856,7 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
     const form = $('#syncForm');
     if (row) row.hidden = !cfg;
     if (form) form.hidden = !!cfg;
+    if (window.__cadSyncTyped) window.__cadSyncTyped();
     const st = $('#syncState');
     if (cfg) {
       if ($('#syncCode')) $('#syncCode').value = cfg.code.replace(/(.{4})(?=.)/g, '$1-');
@@ -3979,6 +3969,17 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
     });
     $('#syncJoin').addEventListener('click', () => connectSync(($('#syncCode') || {}).value, ($('#syncPass') || {}).value, false));
 
+    /* typing a code or a phrase means you are joining: the Create button steps aside
+       (it comes back when both fields are empty again) */
+    const syncCreateBtn = $('#syncCreate'), syncCodeIn = $('#syncCode'), syncPassIn = $('#syncPass');
+    const syncTyped = () => {
+      if (!syncCreateBtn) return;
+      syncCreateBtn.hidden = !!(syncCodeIn && syncCodeIn.value.trim()) || !!(syncPassIn && syncPassIn.value);
+    };
+    if (syncCodeIn) syncCodeIn.addEventListener('input', syncTyped);
+    if (syncPassIn) syncPassIn.addEventListener('input', syncTyped);
+    window.__cadSyncTyped = syncTyped;
+
     /* secret phrase field: masked by CSS (text input) so macOS dead keys compose, with a Show/Hide toggle */
     const passIn = $('#syncPass');
     const passToggle = $('#syncPassToggle');
@@ -4011,12 +4012,15 @@ import { LANGS, translateDom, translate, detectLang } from './i18n.js';
       setSyncCfg(null);
       syncKeyDel();
       refreshSyncUi();
+      if ($('#syncCode')) $('#syncCode').value = '';
+      if ($('#syncPass')) $('#syncPass').value = '';
+      if (window.__cadSyncTyped) window.__cadSyncTyped();
       setSyncStatus('This device is disconnected from sync — its data stays here.');
     });
   }
 
   /* ---------- community counters: opt-in, anonymous, aggregate only ---------- */
-  const APP_VERSION = 'v1.3.0';
+  const APP_VERSION = 'v1.3.1';
   const STATS_BASE = 'https://cadence.happyto.dev';
 
   /* ---------- Telegram Mini App + the tip jar (Telegram Stars) ----------
