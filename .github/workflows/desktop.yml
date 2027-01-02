@@ -114,9 +114,19 @@ jobs:
           ls -la out
 
       - name: Release notes (annotated tag message, else commits since the previous tag)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
-          msg=$(git for-each-ref "refs/tags/${tag}" --format='%(contents)')
+          # checkout gives a lightweight ref for the tag: read the annotated tag object
+          # through the API (its message is the release notes), not %(contents) of the ref
+          otype=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" -q .object.type 2>/dev/null || echo "")
+          if [ "$otype" = "tag" ]; then
+            sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" -q .object.sha)
+            msg=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${sha}" -q .message)
+          else
+            msg=$(git for-each-ref "refs/tags/${tag}" --format='%(contents)')
+          fi
           if [ -n "$(printf '%s' "$msg" | tr -d '[:space:]')" ]; then
             printf '%s\n' "$msg" > notes.md
           else
